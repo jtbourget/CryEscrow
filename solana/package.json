@@ -12,10 +12,15 @@
     "setup:devnet": "node scripts/setup.js --cluster devnet",
     "faucet": "node scripts/faucet.js",
     "mainnet": "node scripts/mainnet.js",
-    "keeper": "node scripts/keeper.js"
+    "keeper": "node scripts/keeper.js",
+    "cry-metadata": "node scripts/cry-metadata.js"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.31.1",
+    "@metaplex-foundation/mpl-token-metadata": "^4.0.0",
+    "@metaplex-foundation/umi": "^1.6.0",
+    "@metaplex-foundation/umi-bundle-defaults": "^1.6.0",
+    "@metaplex-foundation/umi-web3js-adapters": "^1.6.0",
     "@solana/spl-token": "^0.4.15",
     "@solana/web3.js": "^1.99.0",
     "@switchboard-xyz/on-demand": "^3.10.6"
