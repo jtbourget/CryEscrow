@@ -1,7 +1,7 @@
 {
   "name": "Cry Escrow",
   "symbol": "CRY",
-  "description": "CRY is the utility token of Cry Escrow, protected USDC deals for creators and influencers. It's used for seller bonds, reviewer stakes and fee discounts. Deal payments are always in USDC.",
+  "description": "Everybody Cries …when they get ghosted. Lock the deal first. Protected USDC deals for artists, devs, mods and influencers who get hired in the DMs.",
   "image": "https://cryescrow.com/token/cry.png",
   "external_url": "https://cryescrow.com",
   "extensions": {
@@ -10,7 +10,12 @@
     "telegram": "https://t.me/cryescrowtg"
   },
   "properties": {
-    "files": [{ "uri": "https://cryescrow.com/token/cry.png", "type": "image/png" }],
+    "files": [
+      {
+        "uri": "https://cryescrow.com/token/cry.png",
+        "type": "image/png"
+      }
+    ],
     "category": "image"
   }
 }
