@@ -1,0 +1,20 @@
+{
+  "name": "cry-escrow-verifier",
+  "version": "1.0.0",
+  "description": "Checks paid posts for Cry Escrow deals and publishes signed reports",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "viem": "^2.58.15"
+  },
+  "private": true
+}
