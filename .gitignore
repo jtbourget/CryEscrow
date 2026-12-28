@@ -12,3 +12,5 @@ cry_escrow-mainnet-keypair.json
 keeper-mainnet.json
 *-mainnet-keypair.json
 *mainnet*.key.json
+deployer.json
+deployer*.json

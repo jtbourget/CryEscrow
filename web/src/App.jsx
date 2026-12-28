@@ -130,6 +130,7 @@ export default function App() {
             <a href="#/terms">Terms & risks</a>
             {import.meta.env.VITE_TOS_URL && <> · <a href={import.meta.env.VITE_TOS_URL}>Terms of Service</a></>}
             {import.meta.env.VITE_PRIVACY_URL && <> · <a href={import.meta.env.VITE_PRIVACY_URL}>Privacy</a></>}
+            {import.meta.env.VITE_TOS_URL && <> · <a href="/legal/governance.html">Governance</a></>}
           </span>
         </div>
       </footer>

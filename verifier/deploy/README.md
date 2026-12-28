@@ -1,0 +1,95 @@
+# Hosting the verifier on mainnet
+
+The verifier runs on a small Linux server, listens only on `127.0.0.1`, and
+reaches the internet through a Cloudflare Tunnel at `https://verify.cryescrow.com`.
+No ports are open except SSH, and Cloudflare handles HTTPS.
+
+What you need:
+- an Ubuntu 24.04 server (1 vCPU, 1 GB RAM is enough; e.g. Hetzner CX22 or a $6 DigitalOcean droplet)
+- `cryescrow.com` on Cloudflare
+- a second Helius API key for the server
+- `verifier/.keys/verifier-mainnet.json` from your Windows machine
+
+## 1. Prepare the server
+
+SSH in as root and run:
+
+```sh
+apt update && apt upgrade -y
+ufw allow OpenSSH && ufw --force enable
+curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+apt install -y nodejs git
+adduser --disabled-password --gecos "" cry
+```
+
+## 2. Install the verifier
+
+```sh
+su - cry
+git clone --branch release/mainnet https://github.com/jtbourget/CryEscrow.git
+cd CryEscrow/verifier
+npm ci --omit=dev
+mkdir -p data .keys && chmod 700 .keys
+cp deploy/mainnet.env.example .env
+nano .env        # set RPC_URL to the server's Helius key, add X / YouTube keys
+exit
+```
+
+## 3. Copy the signing key
+
+From PowerShell on Windows, in the repo folder:
+
+```powershell
+scp verifier\.keys\verifier-mainnet.json root@SERVER_IP:/home/cry/CryEscrow/verifier/.keys/
+```
+
+Then on the server, as root:
+
+```sh
+chown cry:cry /home/cry/CryEscrow/verifier/.keys/verifier-mainnet.json
+chmod 600 /home/cry/CryEscrow/verifier/.keys/verifier-mainnet.json
+```
+
+## 4. Run it as a service
+
+```sh
+cp /home/cry/CryEscrow/verifier/deploy/cry-verifier.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now cry-verifier
+journalctl -u cry-verifier -f      # Ctrl+C to stop watching
+curl -s http://127.0.0.1:8787/health
+```
+
+`/health` must show `"cluster":"mainnet-beta"` and
+`"signer":"51vcyEn39q9gKfFdbSgLeaGFNfbhgm9giMRmw89dqPCG"`.
+
+## 5. Connect the Cloudflare Tunnel
+
+1. Cloudflare dashboard → Zero Trust → Networks → Tunnels → Create a tunnel → Cloudflared.
+   Name it `cry-verifier`.
+2. Choose Debian / 64-bit and run the install command it shows on the server, as root
+   (it ends in `cloudflared service install <token>`).
+3. Add a public hostname: subdomain `verify`, domain `cryescrow.com`,
+   service type `HTTP`, URL `localhost:8787`. Save.
+4. Check it from anywhere: `curl https://verify.cryescrow.com/health`
+
+## 6. Point the website at it
+
+In Cloudflare Pages → the site → Settings → Environment variables (Production), add
+`VITE_VERIFIER_URL=https://verify.cryescrow.com`, and redeploy.
+
+If the site also answers on `www.cryescrow.com`, add a redirect from `www` to
+`cryescrow.com`. The verifier allows only one origin (`ALLOWED_ORIGIN`).
+
+## Updating
+
+```sh
+su - cry -c "cd CryEscrow && git pull && cd verifier && npm ci --omit=dev"
+systemctl restart cry-verifier
+```
+
+## Backups
+
+- `verifier/.keys/verifier-mainnet.json`: keep an offline copy. If it's lost, a new key
+  means a new `VITE_VERIFIER_PUBKEY` and old reports no longer verify in the app.
+- `verifier/data/`: holds the signed reports. Back it up regularly, e.g. with your host's snapshots.

@@ -9,22 +9,19 @@
 </head>
 <body>
 <main>
-  <nav><a href="../">← Cry Escrow</a><a href="privacy.html">Privacy Policy</a></nav>
+  <nav><a href="../">← Cry Escrow</a><a href="privacy.html">Privacy Policy</a><a href="governance.html">Governance</a></nav>
 
-  <div class="draft">
-    <b>Draft, not yet reviewed by a lawyer.</b> This text was prepared as a starting point for counsel. Highlighted items must be filled in. Remove this notice only after a qualified lawyer in your jurisdiction has reviewed and approved the final version.
-  </div>
 
   <h1>Terms of Service</h1>
-  <p class="meta">Effective <span class="fill">[DATE]</span> · Version 0.1 (draft)</p>
+  <p class="meta">Effective December 28, 2026 · Version 1.0</p>
 
   <div class="summary">
     <b>The short version.</b> Cry Escrow is a website and set of tools for using an open Solana program that holds USDC between a buyer and a seller until a deal is done. We don't hold your money and can't move it. Code decides payouts, and randomly drawn reviewers decide disputes. Transactions can't be reversed, software can fail, and you use it at your own risk. Don't use it for anything illegal. This summary isn't a substitute for the full terms below.
   </div>
 
   <h2>1. Who we are and what these terms cover</h2>
-  <p>These Terms of Service ("Terms") are an agreement between you and <span class="fill">[LEGAL ENTITY NAME]</span>, a <span class="fill">[ENTITY TYPE AND JURISDICTION]</span> ("Cry Escrow", "we", "us"). They cover your use of the website at <span class="fill">[DOMAIN]</span>, its demo mode, the post verifier service, the keeper service, and any related tools we operate (together, the "Interface").</p>
-  <p>The Interface lets you interact with the Cry Escrow program, a smart contract deployed on the Solana blockchain at program address <span class="fill">[MAINNET PROGRAM ID]</span> (the "Program"). The Program runs on a public network that we don't control. You can also use the Program without the Interface.</p>
+  <p>These Terms of Service ("Terms") are an agreement between you and CRY LLC, a limited liability company organized in Iowa ("Cry Escrow", "we", "us"). They cover your use of the website at cryescrow.com, its demo mode, the post verifier service, the keeper service, and any related tools we operate (together, the "Interface").</p>
+  <p>The Interface lets you interact with the Cry Escrow program, a smart contract deployed on the Solana blockchain at program address <code>DA3kDcNqsuDaTBFL7QEhsALvK9hRaTnhHFN7RzCr7Ko1</code> (the "Program"). The Program runs on a public network that we don't control. You can also use the Program without the Interface.</p>
   <p>By connecting a wallet, creating, accepting or acting on a deal, staking CRY, or otherwise using the Interface, you agree to these Terms. If you don't agree, don't use the Interface.</p>
 
   <h2>2. Eligibility</h2>
@@ -32,7 +29,7 @@
   <ul>
     <li>You are at least 18 years old and can form a binding contract where you live.</li>
     <li>You are not a person or entity named on, owned or controlled by anyone named on, any sanctions list, including those maintained by the U.S. Office of Foreign Assets Control (OFAC), the United Nations, the European Union or the United Kingdom.</li>
-    <li>You are not located in, or a resident of, a country or region subject to comprehensive sanctions, or any jurisdiction listed at <span class="fill">[RESTRICTED JURISDICTIONS LIST OR URL]</span>.</li>
+    <li>You are not located in, or a resident of, a country or region subject to comprehensive sanctions, or any jurisdiction listed at any other jurisdiction where U.S. or UN sanctions prohibit dealing with residents, or where using the Interface is illegal.</li>
     <li>Using the Interface is legal for you where you are.</li>
   </ul>
   <p>If you use the Interface on behalf of a company or other organization, you confirm you are authorized to bind it to these Terms.</p>
@@ -41,9 +38,9 @@
   <h3>3.1 Non-custodial</h3>
   <p>Funds in a deal are held in accounts controlled by the Program, not by us. We never take possession of your USDC or CRY, and we have no ability to move funds held for a deal, change a live deal's terms or fees, or decide a dispute. Your wallet and its keys are yours alone. We can't recover lost keys, reverse transactions, or retrieve funds sent to the wrong address.</p>
   <h3>3.2 What we can do</h3>
-  <p>The Program gives its administrator (a multisignature account) limited powers. It can pause the creation of new deals, change fees and limits within hard caps written into the Program (these apply only to future deals), and appoint the keeper, guardian and treasury addresses. The Program's upgrade authority can replace the Program's code, subject to the multisignature and time-lock process described at <span class="fill">[URL OF PUBLISHED GOVERNANCE / MULTISIG DETAILS]</span>. Existing deals continue to work while new deals are paused.</p>
+  <p>The Program gives its administrator (a multisignature account) limited powers. It can pause the creation of new deals, change fees and limits within hard caps written into the Program (these apply only to future deals), and appoint the keeper, guardian and treasury addresses. The Program's upgrade authority can replace the Program's code, subject to the multisignature and time-lock process described at <a href="governance.html">cryescrow.com/legal/governance.html</a>. Existing deals continue to work while new deals are paused.</p>
   <h3>3.3 What we aren't</h3>
-  <p>We are not a bank, broker, exchange, payment processor, escrow agent, trustee, fiduciary, arbitrator, lawyer or financial adviser to you, and nothing in the Interface is legal, financial or tax advice. We are not a party to any deal between a buyer and a seller. <span class="fill">[COUNSEL: CONFIRM OR REVISE THIS PARAGRAPH IN LIGHT OF THE MONEY TRANSMISSION ANALYSIS.]</span></p>
+  <p>We are not a bank, broker, exchange, payment processor, escrow agent, trustee, fiduciary, arbitrator, lawyer or financial adviser to you, and nothing in the Interface is legal, financial or tax advice. We are not a party to any deal between a buyer and a seller.</p>
 
   <h2>4. How deals work</h2>
   <p>The plain-language rules are shown in the Interface under "Terms &amp; risks" and in the Program's public source code. In summary:</p>
@@ -72,7 +69,7 @@
   <h2>6. Disputes and reviewers</h2>
   <p>Disputes are decided by reviewers drawn at random from a pool of people who have staked CRY. Each reviewer votes in secret first, then reveals their vote. The majority ruling decides whether the funds go to the buyer, the seller, or are split. The losing side can appeal once to a new, larger panel, and the appeal ruling is final as far as the Program is concerned.</p>
   <p>If no panel can be drawn within the time limit, the Program resolves the dispute without reviewers: a 50/50 split on the first round, or the first ruling stands on appeal. The dispute fee is refunded in that case.</p>
-  <p><b>You agree that reviewer rulings, as executed by the Program, determine how deal funds are paid out.</b> Reviewers are independent members of the community, not our employees or agents. We don't appoint, instruct or overrule them, and we aren't responsible for their decisions. A ruling under the Program doesn't prevent you from pursuing legal claims directly against the other party to a deal. <span class="fill">[COUNSEL: CONFIRM HOW ON-CHAIN RULINGS INTERACT WITH THE DISPUTE RESOLUTION CLAUSE IN SECTION 15.]</span></p>
+  <p><b>You agree that reviewer rulings, as executed by the Program, determine how deal funds are paid out.</b> Reviewers are independent members of the community, not our employees or agents. We don't appoint, instruct or overrule them, and we aren't responsible for their decisions. A ruling under the Program doesn't prevent you from pursuing legal claims directly against the other party to a deal.</p>
   <h3>Reviewer terms</h3>
   <p>If you stake CRY and join the reviewer pool, you also agree to:</p>
   <ul>
@@ -87,7 +84,7 @@
   <p>For influencer deals, our verifier service may check a delivered post using public data from the platform it was posted on, such as whether it went live on time, is still up, and includes an ad disclosure and the agreed tags. Its reports are signed so anyone can check they came from us. <b>Verifier reports are informational only.</b> They don't control payouts, they may be wrong or unavailable, and platforms can change or remove content and data at any time. Reviewers decide disputes on the deal's terms.</p>
 
   <h2>8. The CRY token</h2>
-  <p>CRY is used in the Program for seller bonds, reviewer stakes and fee discounts. Payments for deals are always made in USDC. CRY is not an investment, and we make no promise about its value, liquidity or future development. Its price can fall to zero. Holding or staking CRY gives you no ownership, equity, profit share, voting rights in our company, or claim against us. <span class="fill">[COUNSEL: REVIEW THIS SECTION AND HOW CRY IS DISTRIBUTED BEFORE ANY CRY IS SOLD OR GIVEN TO THE PUBLIC.]</span></p>
+  <p>CRY is used in the Program for seller bonds, reviewer stakes and fee discounts. Payments for deals are always made in USDC. CRY is not an investment, and we make no promise about its value, liquidity or future development. Its price can fall to zero. Holding or staking CRY gives you no ownership, equity, profit share, voting rights in our company, or claim against us.</p>
 
   <h2>9. Your responsibilities</h2>
   <ul>
@@ -106,7 +103,7 @@
     <li>Defraud, scam, phish, impersonate or harass anyone, or run fake deals to manipulate reviewers, reputation or rewards.</li>
     <li>Promote content that is deceptive, defamatory, infringes someone else's rights, or breaks a platform's rules.</li>
     <li>Bribe, threaten or collude with reviewers, or run multiple reviewer accounts to influence outcomes.</li>
-    <li>Attack, probe or overload the Interface, the verifier or the keeper, or exploit a bug in the Program instead of reporting it to <span class="fill">[SECURITY CONTACT OR BUG BOUNTY URL]</span>.</li>
+    <li>Attack, probe or overload the Interface, the verifier or the keeper, or exploit a bug in the Program instead of reporting it to <a href="mailto:security@cryescrow.com">security@cryescrow.com</a>.</li>
   </ul>
   <p>We may block access to the Interface for any address or person we reasonably believe is violating these Terms or the law, and we may cooperate with law enforcement. We can't freeze or seize funds held by the Program, but we may pause new deals.</p>
 
@@ -126,18 +123,18 @@
   <p>The Interface works with services we don't control, such as your wallet, the Solana network, Circle (USDC), Switchboard, RPC providers, X, YouTube and font providers. Their own terms and privacy policies apply, and we aren't responsible for them.</p>
 
   <h2>13. Intellectual property</h2>
-  <p>The Cry Escrow name, logos, artwork and website design belong to us or our licensors. <span class="fill">[STATE THE OPEN-SOURCE LICENSE OF THE PROGRAM AND INTERFACE CODE, IF ANY.]</span> You keep ownership of content you submit, and you give us a non-exclusive license to display and process it as needed to run the Interface and the verifier. You confirm you have the right to submit it.</p>
+  <p>The Cry Escrow name, logos, artwork and website design belong to us or our licensors. The source code is published so anyone can review and verify it, but unless a license file in the repository says otherwise, all rights are reserved. You keep ownership of content you submit, and you give us a non-exclusive license to display and process it as needed to run the Interface and the verifier. You confirm you have the right to submit it.</p>
 
   <h2>14. Disclaimers and limitation of liability</h2>
   <p class="caps">The Interface, the verifier, the keeper and the Program are provided "as is" and "as available", without warranties of any kind, express or implied, including warranties of merchantability, fitness for a particular purpose, title and non-infringement. We don't warrant that they will be uninterrupted, secure or error-free.</p>
-  <p class="caps">To the fullest extent permitted by law, we and our officers, directors, employees, contractors and agents will not be liable for any indirect, incidental, special, consequential or punitive damages, or for any loss of profits, data, funds or digital assets, arising out of or related to your use of the Interface or the Program, even if we were told such damages were possible. Our total liability for any claim relating to the Interface will not exceed the greater of the protocol fees you paid on the deal giving rise to the claim or <span class="fill">[US$100]</span>.</p>
+  <p class="caps">To the fullest extent permitted by law, we and our officers, directors, employees, contractors and agents will not be liable for any indirect, incidental, special, consequential or punitive damages, or for any loss of profits, data, funds or digital assets, arising out of or related to your use of the Interface or the Program, even if we were told such damages were possible. Our total liability for any claim relating to the Interface will not exceed the greater of the protocol fees you paid on the deal giving rise to the claim or US$100.</p>
   <p>Some jurisdictions don't allow certain disclaimers or limits on liability, so some of the above may not apply to you. Nothing in these Terms limits liability that can't be limited by law.</p>
 
   <h2>15. Indemnity</h2>
   <p>You agree to defend, indemnify and hold us harmless from claims, losses and costs (including reasonable legal fees) arising from your deals, your content, your breach of these Terms, or your violation of any law or anyone else's rights.</p>
 
   <h2>16. Governing law and disputes with us</h2>
-  <p>These Terms are governed by the laws of <span class="fill">[GOVERNING LAW]</span>, without regard to conflict-of-law rules. Any dispute between you and us arising from these Terms or the Interface will be resolved by <span class="fill">[BINDING ARBITRATION UNDER [RULES] SEATED IN [CITY] / THE COURTS OF [JURISDICTION]]</span>. <span class="fill">[COUNSEL: ADD CLASS-ACTION WAIVER, OPT-OUT PERIOD AND CONSUMER CARVE-OUTS AS APPROPRIATE.]</span> Disputes between buyers and sellers about a deal are not disputes with us.</p>
+  <p>These Terms are governed by the laws of the State of Iowa, without regard to conflict-of-law rules. Any dispute between you and us arising from these Terms or the Interface will be resolved by the state courts located in Jasper County, Iowa, or the United States District Court for the Southern District of Iowa, and you and we consent to their jurisdiction. Disputes between buyers and sellers about a deal are not disputes with us.</p>
 
   <h2>17. Changes, suspension and termination</h2>
   <p>We may update these Terms. We'll post the new version here with a new effective date and, for material changes, give notice in the Interface. Continuing to use the Interface after a change means you accept it. Changes don't alter the on-chain rules of a deal that already exists.</p>
@@ -147,7 +144,7 @@
   <p>These Terms and the Privacy Policy are the whole agreement between you and us about the Interface. If any part is found unenforceable, the rest stays in effect. Our not enforcing a right isn't a waiver of it. You may not transfer these Terms; we may transfer them to a successor. Sections 3, 9, 11 and 13–18 survive termination.</p>
 
   <h2>19. Contact</h2>
-  <p><span class="fill">[LEGAL ENTITY NAME]</span>, <span class="fill">[POSTAL ADDRESS]</span> · <span class="fill">[LEGAL CONTACT EMAIL]</span></p>
+  <p>CRY LLC, 411 Main St, Kellogg, IA 50135, US · <a href="mailto:legal@cryescrow.com">legal@cryescrow.com</a></p>
 </main>
 </body>
 </html>

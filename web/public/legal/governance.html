@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Governance — Cry Escrow</title>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="legal.css" />
+</head>
+<body>
+<main>
+  <nav><a href="../">← Cry Escrow</a><a href="terms.html">Terms of Service</a><a href="privacy.html">Privacy Policy</a></nav>
+
+  <h1>Governance</h1>
+  <p class="meta">Updated December 28, 2026</p>
+
+  <div class="summary">
+    <b>The short version.</b> No single person can change the Cry Escrow program or its settings. Every admin action and every code upgrade needs two of three keyholders to approve it, and then waits 24 hours before it can run. Anyone can watch for pending changes on-chain during that window. Funds held in deals can't be moved by the admin at all.
+  </div>
+
+  <h2>1. Addresses</h2>
+  <p>Every address below is on Solana mainnet. Check them yourself in any Solana explorer.</p>
+  <table>
+    <tr><th>Role</th><th>Address</th></tr>
+    <tr><td>Program</td><td><code>DA3kDcNqsuDaTBFL7QEhsALvK9hRaTnhHFN7RzCr7Ko1</code></td></tr>
+    <tr><td>Program data account</td><td><code>Hm9VKET5JpvkavPQNQmNpGqvxigKb2YJTFNs6JxaMAd3</code></td></tr>
+    <tr><td>Multisig (Squads v4)</td><td><code>DiBPLcrtHkVpkew4Nt86xNReb96GbVA611rnb8Roybo6</code></td></tr>
+    <tr><td>Multisig vault: admin, treasury and upgrade authority</td><td><code>4phaHCxR9x3TMP58UwFFNycCszc1HJDUyKQ2R5yGYvA7</code></td></tr>
+    <tr><td>Guardian (can pause new deals only)</td><td><code>6GKVSJvPss3WcYvrechjSWUCqPnHdztF8Bju55nK51wR</code></td></tr>
+    <tr><td>Keeper (runs routine automated actions)</td><td><code>8ZrrrAPNVPXGWXJTUnsBm8VkLXwywKbsoY6193Atw1ta</code></td></tr>
+  </table>
+
+  <h2>2. The multisig</h2>
+  <ul>
+    <li><b>Approval:</b> 2 of 3 members must approve each transaction.</li>
+    <li><b>Time lock:</b> 24 hours between approval and execution. The Squads program enforces this on-chain, and nobody can skip it.</li>
+    <li><b>No config authority:</b> any change to the members, the threshold or the time lock must itself pass the 2-of-3 vote and the 24-hour wait.</li>
+    <li><b>Members:</b>
+      <ul>
+        <li><code>5guaaQikVbuPUYiz8yx3K4DZQ1sWx8GzPmXFSrjHJG7w</code></li>
+        <li><code>B8FeULD8cXSKmVmcmuMrAtWeX6Y7AD3XVEBwNQUR2yRm</code></li>
+        <li><code>FTZKUoFN1A7MkfUtV9bS2E6cKNi52o4Zs4NGbvg1UVCo</code></li>
+      </ul>
+    </li>
+  </ul>
+
+  <h2>3. What the admin can and can't do</h2>
+  <p>The admin is the multisig vault. Through the multisig it <b>can</b>:</p>
+  <ul>
+    <li>Change fees and limits for <b>future</b> deals. The program caps the protocol fee at 5% and checks every other value against fixed bounds.</li>
+    <li>Pause and unpause the creation and acceptance of new deals. Existing deals keep working while paused: delivery, release, refunds, disputes and claims.</li>
+    <li>Change the treasury, guardian and keeper addresses, and hand the admin role to a new address (the new address must accept it).</li>
+    <li>Upgrade the program's code (see section 4).</li>
+  </ul>
+  <p>The admin <b>can't</b>:</p>
+  <ul>
+    <li>Move USDC or CRY held for a deal or staked by a reviewer.</li>
+    <li>Change the terms or fees of a deal that already exists.</li>
+    <li>Decide or overrule a dispute. Randomly drawn reviewers decide disputes.</li>
+  </ul>
+  <p>The guardian can only pause new deals, so it can act quickly in an emergency. Only the multisig can unpause. The keeper's only special power is to request the random draw for a dispute panel straight away. Anyone else can do it after a short delay, so a keeper outage can't stall disputes. The keeper can't choose who gets drawn, because the randomness comes from Switchboard. Its other jobs, such as releasing expired deals and sending payouts to their rightful owners, are open to anyone.</p>
+
+  <h2>4. Upgrades</h2>
+  <p>The program can be upgraded, which means its code can be replaced. Only the multisig vault can do this, through the same 2-of-3 approval and 24-hour wait. We'll announce planned upgrades in advance. During the wait, anyone can inspect the pending code before it takes effect.</p>
+
+  <h2>5. Verifying the code</h2>
+  <p>The deployed program is built reproducibly from the public source code, so anyone can check that it matches.</p>
+  <ul>
+    <li><b>Source:</b> <a href="https://github.com/jtbourget/CryEscrow">github.com/jtbourget/CryEscrow</a>, commit <code>74a59aa1a30d67d4b8ca2afd566ad50fa8f4a5e6</code>, folder <code>solana</code>.</li>
+    <li><b>Build hash:</b> <code>970daa2c3b1ad168ce7be70447947f3e11f1105255431ee3380da675fda2ef64</code></li>
+    <li><b>Check it yourself:</b> run <code>solana-verify get-program-hash -u mainnet-beta DA3kDcNqsuDaTBFL7QEhsALvK9hRaTnhHFN7RzCr7Ko1</code> and compare the result with the hash above. To rebuild it from source, run <code>solana-verify build --library-name cry_escrow --arch v3</code> in the <code>solana</code> folder.</li>
+  </ul>
+
+  <h2>6. Reporting a problem</h2>
+  <p>To report a security issue, email <a href="mailto:security@cryescrow.com">security@cryescrow.com</a>. Please don't publish the details until we've had a chance to fix it.</p>
+</main>
+</body>
+</html>
