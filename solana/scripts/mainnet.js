@@ -32,7 +32,9 @@ const c = arg("cluster", "mainnet-beta");
 if (!RPC[c]) throw new Error(`Unknown cluster ${c}`);
 const mainnet = c === "mainnet-beta";
 const say = (...a) => console.log(...a);
-const fail = (m) => { console.error(`\n✕ ${m}`); process.exit(1); };
+class Stop extends Error {}
+// set the exit code and unwind (process.exit with open sockets crashes Node on Windows)
+const fail = (m) => { console.error(`\n✕ ${m}`); process.exitCode = 1; throw new Stop(m); };
 const pk = (name, required = true) => {
   const v = arg(name);
   if (!v || v === true) { if (required) fail(`--${name} <address> is required`); return null; }
@@ -126,6 +128,7 @@ async function checkMint(conn, mint, label, decimals) {
 
 // ------------------------------------------------------------------ commands
 
+async function main() {
 const deployment = readDeployment(c);
 const programId = new PublicKey(arg("program-id", deployment?.programId || idl.address));
 if (!programId.equals(new PublicKey(idl.address))) {
@@ -163,6 +166,7 @@ if (cmd === "params") {
     say(`✓ created pool account: ${sig}`);
   }
 } else if (cmd === "init-tx") {
+  if (mainnet && arg("execute-with")) fail("--execute-with is for localnet/devnet rehearsals. On mainnet the Squads vault executes initialize.");
   const vault = pk("vault"), guardian = pk("guardian"), keeper = pk("keeper"), cryMint = pk("cry-mint"), pool = pk("pool");
   const treasury = pk("treasury", false) || vault;
   const usdcMint = mainnet ? new PublicKey(USDC_MAINNET) : pk("usdc-mint");
@@ -204,7 +208,6 @@ if (cmd === "params") {
 
   const executeWith = arg("execute-with");
   if (executeWith && executeWith !== true) {
-    if (mainnet) fail("--execute-with is for localnet/devnet rehearsals. On mainnet the Squads vault executes initialize.");
     const signer = loadKeypair(executeWith);
     if (!signer.publicKey.equals(vault)) fail("--execute-with must be the --vault key in a rehearsal");
     const sig = await sendAndConfirmTransaction(conn, new Transaction().add(ix), [signer]);
@@ -236,3 +239,8 @@ if (cmd === "params") {
 } else {
   say(readFileSync(new URL(import.meta.url), "utf8").split("\n").slice(0, 14).join("\n"));
 }
+}
+
+main().catch((e) => {
+  if (!(e instanceof Stop)) { console.error(e); process.exitCode = 1; }
+});

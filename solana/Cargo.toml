@@ -11,3 +11,7 @@ codegen-units = 1
 opt-level = 3
 incremental = false
 codegen-units = 1
+
+# Pins the Docker image solana-verify uses for reproducible builds (solanafoundation/solana-verifiable-build:<version>)
+[workspace.metadata.cli]
+solana = "4.4.2"

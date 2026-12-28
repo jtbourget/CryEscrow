@@ -12,6 +12,9 @@ cry_escrow = "6Hyn9EtAt1DRuBCixmiV4x87PV1nxEut4JRanLoRBwDw"
 [programs.devnet]
 cry_escrow = "6Hyn9EtAt1DRuBCixmiV4x87PV1nxEut4JRanLoRBwDw"
 
+[programs.mainnet]
+cry_escrow = "DA3kDcNqsuDaTBFL7QEhsALvK9hRaTnhHFN7RzCr7Ko1"
+
 [provider]
 cluster = "localnet"
 wallet = ".keys/dev-wallet.json"

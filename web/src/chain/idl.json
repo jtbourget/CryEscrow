@@ -1,5 +1,5 @@
 {
-  "address": "6Hyn9EtAt1DRuBCixmiV4x87PV1nxEut4JRanLoRBwDw",
+  "address": "DA3kDcNqsuDaTBFL7QEhsALvK9hRaTnhHFN7RzCr7Ko1",
   "metadata": {
     "name": "cry_escrow",
     "version": "0.1.0",
@@ -1027,7 +1027,7 @@
         },
         {
           "name": "program",
-          "address": "6Hyn9EtAt1DRuBCixmiV4x87PV1nxEut4JRanLoRBwDw"
+          "address": "DA3kDcNqsuDaTBFL7QEhsALvK9hRaTnhHFN7RzCr7Ko1"
         },
         {
           "name": "program_data"

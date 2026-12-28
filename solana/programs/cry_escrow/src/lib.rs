@@ -26,7 +26,7 @@ pub mod state;
 use errors::EscrowError;
 use state::*;
 
-declare_id!("6Hyn9EtAt1DRuBCixmiV4x87PV1nxEut4JRanLoRBwDw");
+declare_id!("DA3kDcNqsuDaTBFL7QEhsALvK9hRaTnhHFN7RzCr7Ko1");
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Debug)]
 pub struct Params {
