@@ -5,7 +5,7 @@
   "scripts": {
     "build": "cargo build-sbf --manifest-path programs/cry_escrow/Cargo.toml --sbf-out-dir target/deploy",
     "build:devnet": "cargo build-sbf --manifest-path programs/cry_escrow/Cargo.toml --features devnet --sbf-out-dir target/devnet",
-    "idl": "anchor idl build -p cry_escrow -o target/idl/cry_escrow.json -t target/types/cry_escrow.ts && node -e \"require('fs').copyFileSync('target/idl/cry_escrow.json','../web/src/chain/idl.json')\"",
+    "idl": "node scripts/idl.js",
     "test": "vitest run tests/escrow.test.js --testTimeout=120000",
     "validator": "solana-test-validator --reset --ledger .ledger --quiet",
     "setup:localnet": "node scripts/setup.js --cluster localnet",

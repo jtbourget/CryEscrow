@@ -1,0 +1,20 @@
+{
+  "_comment": "Guarded-launch parameters for mainnet initialize (docs/LAUNCH.md phase 3). USDC and CRY in whole tokens, durations as 30m / 12h / 2d. Check with: node scripts/mainnet.js params",
+  "feeBps": 200,
+  "stakerFeeBps": 100,
+  "bondSlashBps": 5000,
+  "jurorSlashBps": 1000,
+  "discountThresholdCry": null,
+  "minReviewerStakeCry": null,
+  "disputeFeeUsdc": 15,
+  "appealFeeUsdc": 40,
+  "minDealUsdc": 10,
+  "maxDealUsdc": 5000,
+  "commitPeriod": "1d",
+  "revealPeriod": "1d",
+  "appealPeriod": "2d",
+  "unstakeCooldown": "7d",
+  "maxDrawDelay": "3d",
+  "redrawDelay": "15m",
+  "joinDelay": "1d"
+}

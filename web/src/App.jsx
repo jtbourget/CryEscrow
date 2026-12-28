@@ -128,6 +128,8 @@ export default function App() {
           <span className="muted">
             {live ? "On-chain programs can fail. Only lock what you can afford to lose." : "Demo mode: simulated chain, no real funds."}{" "}
             <a href="#/terms">Terms & risks</a>
+            {import.meta.env.VITE_TOS_URL && <> · <a href={import.meta.env.VITE_TOS_URL}>Terms of Service</a></>}
+            {import.meta.env.VITE_PRIVACY_URL && <> · <a href={import.meta.env.VITE_PRIVACY_URL}>Privacy</a></>}
           </span>
         </div>
       </footer>

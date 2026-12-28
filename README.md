@@ -24,6 +24,12 @@ The first niche is **paid influencer posts**. A verifier service reads the post 
 | `verifier/` | Node service: watches deliveries, checks posts via X / YouTube APIs, serves ed25519-signed reports |
 | `docs/` | Security model / audit brief, launch checklist |
 
+**Verifier signing keys** (reports signed by any other key are hidden by the app; `GET /health` on the verifier also returns its key):
+
+| Cluster | Verifier public key |
+|---|---|
+| devnet | `GZo8yuemqM2jPhTBCbof8sSsKu1c9yt72tfk5rNQem6j` |
+
 The EVM (Base) version lives in git history (commit `a034a7a`).
 
 ## Toolchain
@@ -49,7 +55,7 @@ VITE_SOLANA_CLUSTER=localnet VITE_VERIFIER_URL=http://127.0.0.1:8787 npm run dev
 #   point your wallet (Phantom / Solflare / Backpack) at http://127.0.0.1:8899
 
 # 4. verifier and keeper (optional, new terminals)
-cd verifier && npm install && CLUSTER=localnet VERIFIER_KEYPAIR=<keypair.json> npm start
+cd verifier && npm install && npm start        # reads verifier/.env (see .env.example)
 cd solana && npm run keeper -- --cluster localnet
 ```
 

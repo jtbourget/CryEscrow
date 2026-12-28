@@ -3,6 +3,7 @@
 //
 // Env: CLUSTER, RPC_URL, PROGRAM_ID (or DEPLOYMENT_FILE), VERIFIER_KEYPAIR,
 //      X_BEARER_TOKEN, YOUTUBE_API_KEY, WEBHOOK_URL, PORT, DATA_DIR, POLL_MS, RECHECK_MINUTES, ALLOWED_ORIGIN
+import "./env.js";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
@@ -156,14 +157,14 @@ async function checkDeal(conn, pid, signer, id, w) {
 
 // ------------------------------------------------------------------ http
 
-function serve() {
+function serve(signer) {
   const origin = env.ALLOWED_ORIGIN || "*";
   http
     .createServer((req, res) => {
       res.setHeader("access-control-allow-origin", origin);
       res.setHeader("content-type", "application/json");
       const m = req.url.match(/^\/reports\/([a-z-]+)\/([^/?]+)$/);
-      if (req.url === "/health") return res.end(JSON.stringify({ ok: true, cluster: CLUSTER, watching: Object.keys(state.watch).length }));
+      if (req.url === "/health") return res.end(JSON.stringify({ ok: true, cluster: CLUSTER, signer: signer.publicKey, watching: Object.keys(state.watch).length }));
       if (m && m[1] === CLUSTER && DEAL_ID.test(m[2]) && fs.existsSync(reportPath(m[2]))) return res.end(fs.readFileSync(reportPath(m[2])));
       res.statusCode = 404;
       res.end(JSON.stringify({ error: "not found" }));
@@ -180,7 +181,7 @@ async function main() {
   if (!env.X_BEARER_TOKEN) console.warn("No X_BEARER_TOKEN: X posts get liveness checks only.");
   if (!env.YOUTUBE_API_KEY) console.warn("No YOUTUBE_API_KEY: YouTube videos get liveness checks only.");
   console.log(`verifier for ${pid.toBase58()} on ${CLUSTER}, signer ${signer.publicKey}`);
-  serve();
+  serve(signer);
   for (;;) {
     try {
       await scanDeliveries(conn, pid);

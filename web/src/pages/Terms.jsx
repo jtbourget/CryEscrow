@@ -1,5 +1,5 @@
-// Plain-language risk disclosure. The legal Terms of Service and Privacy Policy must be
-// written by counsel before launch (docs/LAUNCH.md, phase 0) and linked from here.
+// Plain-language risk disclosure. The legal Terms of Service and Privacy Policy live in
+// web/public/legal/ (drafts until counsel signs off, docs/LAUNCH.md phase 0) and are linked via env.
 const RISKS = [
   ["The program can fail", "The escrow is an on-chain Solana program. Bugs, even after an audit, could lock or lose funds. Only lock what you can afford to lose."],
   ["Nobody can reverse a transaction", "Payments settle on Solana. If a ruling goes against you after the appeal, there is no support desk that can undo it."],

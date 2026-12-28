@@ -9,7 +9,7 @@ This isn't legal advice. These are the questions to bring to a crypto-specialist
 - [ ] **Money transmission.** Does running the frontend and keeper for an escrow program make you a money transmitter (FinCEN 2019 CVC guidance, state MTLs, or EU/UK equivalents)? Does it matter that your multisig can upgrade and pause the program?
 - [ ] **CRY token.** Reviewers earn fees for staking. Could that make CRY a security (Howey)? A safer first step: CRY held only by the treasury and allow-listed reviewers, not sold.
 - [ ] **Sanctions / KYC.** OFAC screening in the frontend? KYC above some deal size?
-- [ ] **Terms of Service + Privacy Policy** written by counsel. Set `VITE_TOS_URL` and `VITE_PRIVACY_URL`. The mainnet app stays closed until `VITE_TOS_URL` is set.
+- [ ] **Terms of Service + Privacy Policy.** Drafts are in `web/public/legal/terms.html` and `privacy.html`, and they're linked through `VITE_TOS_URL` / `VITE_PRIVACY_URL` in `web/.env.production` and `.env.development`. Have counsel review them, fill every highlighted `[…]` placeholder, then remove the yellow "Draft" notice. **Setting `VITE_TOS_URL` opens the mainnet app**, so don't build for mainnet while the pages still say Draft.
 - [ ] **Entity** (LLC/foundation) to own the domain, multisig, treasury and program.
 - [ ] **Advertising rules.** You facilitate paid promotions (FTC / ASA). Confirm your obligations.
 - [ ] **Tax** treatment of protocol fees and reviewer rewards.
@@ -33,7 +33,7 @@ This isn't legal advice. These are the questions to bring to a crypto-specialist
    ```
    Testers get devnet USDC at faucet.circle.com, and test CRY with `npm run faucet -- <address> --cluster devnet`. Pass `--mock-usdc` to setup if you want a USDC mint you control.
 3. **Keeper.** Fund `.keys/keeper.json` with ~1 devnet SOL and run `npm run keeper -- --cluster devnet` on an always-on host. It creates Switchboard randomness accounts (a small rent deposit each), so watch its balance. **This is the first real test of the Switchboard commit/reveal path**: open a dispute and confirm the panel gets drawn and seated.
-4. **Verifier.** Create `verifier/.env` from `.env.example` with `CLUSTER=devnet`, a dedicated `VERIFIER_KEYPAIR`, and X / YouTube API keys. Run `npm start` behind HTTPS and publish its public key.
+4. **Verifier.** `verifier/.env` is set up for devnet with a dedicated key in `verifier/.keys/verifier.json` (public key `GZo8yuemqM2jPhTBCbof8sSsKu1c9yt72tfk5rNQem6j`, published in the README and as `VITE_VERIFIER_PUBKEY`). Still to do: add `X_BEARER_TOKEN` and `YOUTUBE_API_KEY`, host it behind HTTPS (e.g. a small VPS with Caddy, or Fly.io / Render), set `ALLOWED_ORIGIN` to the site's origin and `VITE_VERIFIER_URL` to the verifier's HTTPS URL in `web/.env.production`. Use a different key for mainnet.
 5. **Web.** `VITE_SOLANA_CLUSTER=devnet VITE_VERIFIER_URL=https://verifier.example npm run build`, then host `web/dist` on any static host.
 6. Seed 10+ reviewers (`node scripts/setup.js --cluster devnet --reviewers 10` makes test ones), then run real deals with friendly creators: happy path, ghosting, disputes, appeals, stalled draws.
 

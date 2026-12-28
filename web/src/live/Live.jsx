@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import * as C from "../chain/escrow.js";
 import { CLUSTER, CLUSTER_NAME, DEPLOYMENT, IS_MAINNET, VERIFIER_URL, explorer } from "../chain/config.js";
 import { connect, disconnect, subscribeWallet, walletState } from "../chain/wallet.js";
+import { VERIFIER_PUBKEY, verifyReport } from "../chain/report.js";
 import { DealForm } from "../pages/NewDeal.jsx";
 import { Timeline } from "../pages/DealPage.jsx";
 import { Badge, go, rel, usd, useToast, when } from "../ui.jsx";
@@ -165,6 +166,9 @@ export default function Live({ path }) {
   );
 }
 
+const TOS_URL = import.meta.env.VITE_TOS_URL;
+const PRIVACY_URL = import.meta.env.VITE_PRIVACY_URL;
+
 function AcceptRisks() {
   const [ok, setOk] = useState(false);
   return (
@@ -178,10 +182,14 @@ function AcceptRisks() {
             <li>Programs can have bugs, even after an audit. Only lock what you can afford to lose.</li>
             <li>Each deal holds a small SOL deposit for its accounts. It goes back to the buyer when the deal is closed.</li>
           </ul>
-          <p><a href="#/terms">Read the full terms & risks</a></p>
+          <p>
+            <a href="#/terms">Read the full terms & risks</a>
+            {TOS_URL && <> · <a href={TOS_URL} target="_blank" rel="noreferrer">Terms of Service</a></>}
+            {PRIVACY_URL && <> · <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy Policy</a></>}
+          </p>
           <label className="check" style={{ margin: "16px 0" }}>
             <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-            I've read the terms and risks and accept them.
+            {TOS_URL ? "I've read and agree to the Terms of Service, and I accept the risks above." : "I've read the terms and risks and accept them."}
           </label>
           <button className="btn" disabled={!ok} onClick={() => { localStorage.setItem("cry-risks-accepted", "1"); window.location.reload(); }}>
             Continue
@@ -292,7 +300,7 @@ function useReport(d) {
     if (!d?.evidence || !VERIFIER_URL) return setReport(null);
     fetch(`${VERIFIER_URL}/reports/${CLUSTER}/${d.id}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then(setReport)
+      .then((r) => setReport(r && (verifyReport(r) ? r : { invalid: true })))
       .catch(() => setReport(null));
   }, [d?.id, d?.evidence?.url]);
   return report;
@@ -512,9 +520,13 @@ function LiveEvidence({ d, report }) {
         <p className="small">Loading verifier report…</p>
       ) : !report ? (
         <p className="hint">No automated report{VERIFIER_URL ? " yet" : " (verifier not configured)"}. Check the post yourself.</p>
+      ) : report.invalid ? (
+        <p className="hint">
+          The verifier's report isn't signed by the published key{VERIFIER_PUBKEY ? "" : " (none configured)"}, so it's hidden. Check the post yourself.
+        </p>
       ) : (
         <>
-          <p><b>{report.summary}</b> <span className="small muted">checked {when(report.checkedAt)}</span></p>
+          <p><b>{report.summary}</b> <span className="small muted">checked {when(report.checkedAt)} · signed by verifier <span className="mono">{report.signer.slice(0, 4)}…{report.signer.slice(-4)}</span></span></p>
           <ul className="checks">
             {report.checks.map((c) => (
               <li key={c.id}>
