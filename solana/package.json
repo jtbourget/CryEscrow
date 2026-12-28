@@ -11,6 +11,7 @@
     "setup:localnet": "node scripts/setup.js --cluster localnet",
     "setup:devnet": "node scripts/setup.js --cluster devnet",
     "faucet": "node scripts/faucet.js",
+    "mainnet": "node scripts/mainnet.js",
     "keeper": "node scripts/keeper.js"
   },
   "dependencies": {

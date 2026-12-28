@@ -1,0 +1,22 @@
+# systemd unit for the Cry Escrow verifier.
+# Install: sudo cp deploy/cry-verifier.service /etc/systemd/system/ && sudo systemctl enable --now cry-verifier
+[Unit]
+Description=Cry Escrow post verifier
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cry
+WorkingDirectory=/home/cry/CryEscrow/verifier
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=5
+# Hardening: the service can only write its data folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/cry/CryEscrow/verifier/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

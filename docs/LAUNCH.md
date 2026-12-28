@@ -39,18 +39,52 @@ This isn't legal advice. These are the questions to bring to a crypto-specialist
 
 ## Phase 3: Mainnet guarded launch
 
-`scripts/setup.js` refuses mainnet. Do it by hand, deliberately:
+`scripts/setup.js` refuses mainnet. `scripts/mainnet.js` (`npm run mainnet -- <command>`) prepares and checks each step, but it never signs for the multisig and sends nothing unless a command takes `--send`. Rehearse the whole sequence on localnet first (step 5 shows how). Use a paid mainnet RPC for every command: `export RPC_URL=https://…`.
 
-1. **Multisig.** Create a Squads v4 multisig (e.g. 2-of-3 hardware wallets) with a **time lock** of 24–48h. Its vault is the admin, the treasury, and the program's upgrade authority. Use a separate hardware wallet for the guardian, a separate hot key for the keeper (little SOL, no other power), and a separate verifier key.
-2. **Program id.** Generate a fresh program keypair for mainnet and keep it offline. Build the audited commit with `solana-verify build` and deploy it. Hand the upgrade authority to the multisig with `solana program set-upgrade-authority <id> --new-upgrade-authority <squads vault>`, then verify the build on-chain (`solana-verify verify-from-repo`).
-3. **Initialize through the multisig.** `initialize` must be signed by the upgrade authority (the Squads vault). Propose a transaction that creates the pool account (40,976 bytes, owned by the program, using an ephemeral signer) and calls `initialize(treasury = vault, guardian, keeper, params)` with:
-   - `usdc_mint = EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` (native USDC)
-   - the CRY mint (decide supply and mint authority with counsel; revoke the mint authority if supply is fixed)
-   - guarded-launch params, e.g. `min_deal` 10 USDC, `max_deal` 5,000 USDC, 1–2 day commit and reveal, 2-day appeal, 7-day cooldown, 3–7 day `max_draw_delay`, `redraw_delay` 10–30 min, `join_delay` 1–2 days.
-4. **Seed the reviewer pool.** Start with known people, with enough stake each, and at least 15 reviewers so appeals can always draw 5 fresh ones.
-5. **Web.** Build with `VITE_SOLANA_CLUSTER=mainnet-beta`, `VITE_RPC_URL` (a paid RPC; public RPCs block `getProgramAccounts`), `VITE_TOS_URL`, `VITE_PRIVACY_URL` and `VITE_VERIFIER_URL`. Add a `mainnet-beta` entry (programId, usdcMint, cryMint, pool, keeper) to `web/src/chain/deployments.json`.
-6. Run the keeper (`--cluster mainnet-beta`) and the verifier with the same paid RPC.
-7. Raise limits through the multisig as confidence grows. Once the code is stable, consider making the program immutable.
+**Before you start:** phases 0–2 are done, the audit's fixes are merged, the legal pages have counsel's text with the Draft notice removed (a mainnet web build fails until then), and a devnet dispute has been drawn and seated through Switchboard.
+
+1. **Keys and multisig.**
+   - Create a Squads v4 multisig (e.g. 2-of-3 hardware wallets) with a **time lock** of 24–48h. Its **vault** is the admin, the treasury and the program's upgrade authority. Send the vault ~0.05 SOL; it pays the config's rent at initialize.
+   - **Guardian:** a separate hardware wallet, so a pause doesn't wait for the time lock.
+   - **Keeper:** a new hot key with ~1 SOL and no other power (`solana-keygen new -o keeper-mainnet.json`, kept off this repo's devnet `.keys/keeper.json`).
+   - **Verifier:** a new signing key, not the devnet one.
+   - **Deployer:** a temporary hot wallet that pays for the deploy (~5 SOL) and the pool account (~0.29 SOL). It keeps no power after step 3.
+
+2. **Program id.** Generate a fresh program keypair and keep it offline: `solana-keygen new -o cry_escrow-mainnet-keypair.json`. On a release branch, put its address in `declare_id!` in `programs/cry_escrow/src/lib.rs` and under a new `[programs.mainnet]` in `Anchor.toml`, then rebuild (`npm run build`, the mainnet Switchboard build) and regenerate the IDL (`npm run idl`). `mainnet.js` refuses to run if the IDL and program id disagree. Keep the devnet keypair in `target/deploy/` as it is. The devnet deployment keeps the old id, so devnet testing stays on the main branch.
+
+3. **Deploy and hand over.** Build the audited, tagged commit reproducibly in WSL/Linux with Docker running: `cd solana && solana-verify build --library-name cry_escrow --arch v3` (`cargo install solana-verify --locked`; the image version is pinned by `[workspace.metadata.cli]` in `solana/Cargo.toml`). Check `solana-verify get-executable-hash target/deploy/cry_escrow.so`, and don't run `npm run build` afterwards: it overwrites the file. Then:
+   ```bash
+   solana program deploy target/deploy/cry_escrow.so --program-id cry_escrow-mainnet-keypair.json \
+     --url "$RPC_URL" --keypair deployer.json --upgrade-authority deployer.json --with-compute-unit-price 10000
+   solana program set-upgrade-authority <program id> --new-upgrade-authority <squads vault> \
+     --skip-new-upgrade-authority-signer-check --url "$RPC_URL" --keypair deployer.json --upgrade-authority deployer.json
+   solana-verify verify-from-repo --url "$RPC_URL" --program-id <program id> <repo url>
+   ```
+   Check the vault address character by character before handing over: a wrong address loses the program.
+
+4. **CRY mint.** Create it with counsel's decision on supply and distribution (`spl-token create-token --decimals 9`), mint the supply to the vault or treasury, then revoke the mint authority if supply is fixed. Don't give it a freeze authority.
+
+5. **Initialize through the multisig.**
+   1. Fill in `solana/mainnet-params.json`. `discountThresholdCry` and `minReviewerStakeCry` are blank on purpose: they depend on CRY's supply and price. Then check: `npm run mainnet -- params`.
+   2. Create the pool account (any wallet may pay; it gets no power): `npm run mainnet -- create-pool --payer deployer.json`, then repeat with `--send`. Its keypair is saved in `solana/.keys/mainnet-beta-pool.json`.
+   3. Build and simulate initialize as the vault:
+      ```bash
+      npm run mainnet -- init-tx --vault <squads vault> --guardian <guardian> --keeper <keeper> \
+        --cry-mint <CRY mint> --pool <pool>
+      ```
+      It checks the upgrade authority is the vault, USDC is native (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`), the pool is a zeroed program-owned account, and the params are within the program's bounds. It then simulates `initialize` signed by the vault and prints the transaction in base58 and base64.
+   4. Import it in Squads as a vault transaction, have every signer check the roles it prints, approve, wait out the time lock and execute.
+   5. `npm run mainnet -- status` confirms the live config and writes the `mainnet-beta` entry to `solana/deployments/` and `web/src/chain/deployments.json`.
+
+   **Rehearsal:** run the same sequence against a fresh local validator with your dev wallet standing in for the vault. Pass `--cluster localnet --usdc-mint <mock USDC>` to each command, and add `--execute-with .keys/dev-wallet.json` to `init-tx` to execute it (refused on mainnet).
+
+6. **Seed the reviewer pool.** Start with known people with enough stake each, and at least 15 reviewers so appeals can always draw 5 fresh ones. They stake and join from the app. `status` shows the count.
+
+7. **Web.** Build with `VITE_SOLANA_CLUSTER=mainnet-beta`, `VITE_RPC_URL` (paid; public RPCs block `getProgramAccounts`), `VITE_TOS_URL`, `VITE_PRIVACY_URL`, `VITE_VERIFIER_URL` and the mainnet `VITE_VERIFIER_PUBKEY`. The deployments entry comes from step 5.5.
+
+8. **Services.** Run the keeper with `KEEPER_KEYPAIR=keeper-mainnet.json RPC_URL=… npm run keeper -- --cluster mainnet-beta`, and the verifier with `CLUSTER=mainnet-beta`, its mainnet key and the same paid RPC.
+
+9. Raise limits through the multisig (`set_params`) as confidence grows. Once the code is stable, consider making the program immutable.
 
 ## Phase 4: Operations
 

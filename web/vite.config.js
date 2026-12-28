@@ -8,9 +8,13 @@ function legalGate(mode) {
   const env = { ...loadEnv(mode, process.cwd(), "VITE_"), ...process.env };
   if (env.VITE_SOLANA_CLUSTER !== "mainnet-beta") return;
   for (const f of ["public/legal/terms.html", "public/legal/privacy.html"]) {
-    if (fs.existsSync(f) && fs.readFileSync(f, "utf8").includes('class="draft"')) {
+    if (!fs.existsSync(f)) continue;
+    const html = fs.readFileSync(f, "utf8");
+    if (html.includes('class="draft"')) {
       throw new Error(`${f} is still a draft. Have counsel finalize it and remove the Draft notice before a mainnet build.`);
     }
+    const blanks = html.match(/class="fill"/g)?.length ?? 0;
+    if (blanks) throw new Error(`${f} still has ${blanks} unfilled [placeholder]s. Fill them in before a mainnet build.`);
   }
 }
 

@@ -1,7 +1,7 @@
 // Cry Escrow verifier: watches Delivered deals on Solana, checks the post on its platform,
 // re-checks until the stay-up period is over, and serves signed reports over HTTP.
 //
-// Env: CLUSTER, RPC_URL, PROGRAM_ID (or DEPLOYMENT_FILE), VERIFIER_KEYPAIR,
+// Env: HOST, CLUSTER, RPC_URL, PROGRAM_ID (or DEPLOYMENT_FILE), VERIFIER_KEYPAIR,
 //      X_BEARER_TOKEN, YOUTUBE_API_KEY, WEBHOOK_URL, PORT, DATA_DIR, POLL_MS, RECHECK_MINUTES, ALLOWED_ORIGIN
 import "./env.js";
 import fs from "node:fs";
@@ -169,7 +169,7 @@ function serve(signer) {
       res.statusCode = 404;
       res.end(JSON.stringify({ error: "not found" }));
     })
-    .listen(PORT, () => console.log(`verifier http on :${PORT}`));
+    .listen(PORT, env.HOST || "0.0.0.0", () => console.log(`verifier http on ${env.HOST || "0.0.0.0"}:${PORT}`));
 }
 
 // ------------------------------------------------------------------ main

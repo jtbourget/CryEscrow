@@ -7,3 +7,10 @@ verifier/data/
 solana/target/
 solana/.keys/
 solana/.ledger/
+# Mainnet keys: never commit. Keep them offline / on the keeper host.
+cry_escrow-mainnet-keypair.json
+keeper-mainnet.json
+*-mainnet-keypair.json
+*mainnet*.key.json
+deployer.json
+deployer*.json
