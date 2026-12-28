@@ -1,151 +1,199 @@
-// End-to-end test of the live-mode chain layer (src/chain/*) against a local Hardhat node.
-//   1. cd contracts && npx hardhat node
-//   2. cd contracts && npm run local-setup     (deploys, seeds reviewers, acts as VRF oracle)
+// End-to-end test of the live-mode Solana client (src/chain/*) against a local validator.
+//   1. cd solana && npm run validator          (WSL / Linux / macOS)
+//   2. cd solana && npm run setup:localnet     (deploys, initializes, seeds reviewers)
 //   3. cd web && npm run test:e2e
-// A stub EIP-1193 wallet forwards to the node's unlocked accounts, so the exact code the
-// browser runs (viem wallet + public clients, allowances, commit-reveal salts) is exercised.
+// A stub Wallet Standard wallet signs with local keypairs, so the exact code the browser runs
+// (instruction building, simulation, compute budget, signing, confirmation) is exercised.
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
+import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
+import { ed25519 } from "@noble/curves/ed25519.js";
 
-const RPC = "http://127.0.0.1:8545";
-let id = 0;
-const rpc = async (method, params = []) => {
-  const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) });
-  const j = await r.json();
-  if (j.error) throw Object.assign(new Error(j.error.message), j.error);
-  return j.result;
-};
-
-const listeners = {};
-let current = null;
 const mem = {};
-globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => (mem[k] = String(v)) };
-globalThis.window = {
-  location: { origin: "http://localhost", pathname: "/" },
-  ethereum: {
-    on: (ev, cb) => (listeners[ev] = cb),
-    request: async ({ method, params }) => {
-      if (method === "eth_requestAccounts" || method === "eth_accounts") return current ? [current] : [];
-      if (method === "eth_chainId") return "0x7a69";
-      return rpc(method, params);
-    },
-  },
+globalThis.localStorage = {
+  getItem: (k) => mem[k] ?? null,
+  setItem: (k, v) => (mem[k] = String(v)),
+  removeItem: (k) => delete mem[k],
 };
 
-let C, W, accounts;
-const as = async (i) => {
-  current = accounts[i];
-  listeners.accountsChanged?.([current]);
-  await W.connect();
-};
-const travel = async (secs) => {
-  await rpc("evm_increaseTime", [secs]);
-  await rpc("evm_mine");
-};
-const waitFor = async (fn, ms = 20000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const v = await fn();
-    if (v) return v;
-    if (Date.now() > end) throw new Error("timed out waiting");
-    await new Promise((r) => setTimeout(r, 500));
+const RPC = "http://127.0.0.1:8899";
+const conn = new Connection(RPC, "confirmed");
+const deployments = JSON.parse(readFileSync(new URL("../src/chain/deployments.json", import.meta.url), "utf8"));
+const D = deployments.localnet;
+const mintAuthority = Keypair.fromSecretKey(
+  Uint8Array.from(JSON.parse(readFileSync(new URL("../../solana/.keys/dev-wallet.json", import.meta.url), "utf8")))
+);
+
+function stubWallet(name, kp) {
+  const account = { address: kp.publicKey.toBase58(), publicKey: kp.publicKey.toBytes(), chains: ["solana:localnet"], features: [] };
+  return {
+    name, version: "1.0.0", icon: "data:,", chains: ["solana:localnet"], accounts: [account],
+    features: {
+      "standard:connect": { version: "1.0.0", connect: async () => ({ accounts: [account] }) },
+      "solana:signTransaction": {
+        version: "1.0.0",
+        signTransaction: async ({ transaction }) => {
+          const tx = VersionedTransaction.deserialize(transaction);
+          tx.sign([kp]);
+          return [{ signedTransaction: tx.serialize() }];
+        },
+      },
+      "solana:signMessage": {
+        version: "1.0.0",
+        signMessage: async ({ message }) => [{ signedMessage: message, signature: ed25519.sign(message, kp.secretKey.slice(0, 32)) }],
+      },
+    },
+  };
+}
+
+let C, W;
+const people = {};
+async function person(name, { usdc = 0, cry = 0 } = {}) {
+  const kp = Keypair.generate();
+  await conn.confirmTransaction(await conn.requestAirdrop(kp.publicKey, 2 * LAMPORTS_PER_SOL));
+  for (const [mint, amount, dec] of [[D.usdcMint, usdc, 6], [D.cryMint, cry, 9]]) {
+    if (!amount) continue;
+    const a = await getOrCreateAssociatedTokenAccount(conn, mintAuthority, new PublicKey(mint), kp.publicKey);
+    await mintTo(conn, mintAuthority, new PublicKey(mint), a.address, mintAuthority, BigInt(amount) * 10n ** BigInt(dec));
   }
-};
+  W.registerWallet(stubWallet(name, kp));
+  people[name] = kp;
+  return kp;
+}
+const as = (name) => W.connect(name);
+const addr = (name) => people[name].publicKey.toBase58();
 
 const FORM = {
   kind: "influencer", title: "E2E launch thread", platform: "X", sellerHandle: "@e2e", requirements: "One thread #ad",
   mustMention: "@nova", disclosure: true, stayUpDays: 3, amount: 250, deadlineDays: 5, reviewDays: 3, bond: 100,
 };
 
-describe("live mode against a local chain", () => {
+describe("live mode against a local validator", () => {
   beforeAll(async () => {
-    accounts = await rpc("eth_accounts");
+    if (!D) throw new Error("No localnet deployment. Run `npm run setup:localnet` in solana/ first.");
+    await conn.getVersion().catch(() => {
+      throw new Error("No validator at " + RPC + ". Run `npm run validator` in solana/.");
+    });
     W = await import("../src/chain/wallet.js");
     C = await import("../src/chain/escrow.js");
+    await person("buyer", { usdc: 2000 });
+    await person("seller", { cry: 5000 });
+    await person("stranger", { usdc: 100, cry: 100 });
   });
 
-  it("happy path: create, accept, deliver, approve", async () => {
-    await as(2);
-    const before = (await C.getAccount(accounts[3])).usdc;
-    const dealId = await C.createDeal({ ...FORM, sellerAddress: accounts[3] });
-    let d = await C.getDeal(dealId);
+  it("reads config", async () => {
+    const p = await C.getParams();
+    expect(p.feeBps).toBe(200);
+    expect(p.keeper).toBe(D.keeper);
+  });
+
+  it("happy path: lock, accept, deliver, approve, claim, close", async () => {
+    await as("buyer");
+    const id = await C.createDeal({ ...FORM, sellerAddress: addr("seller") });
+    let d = await C.getDeal(id);
     expect(d.status).toBe("Open");
-    expect(d.title).toBe(FORM.title);
+    expect(d.title).toBe("E2E launch thread");
+    expect(d.seller).toBe(addr("seller"));
 
-    await as(3);
+    await as("stranger");
+    await expect(C.accept(d)).rejects.toMatchObject({ code: "NotAllowed" });
+
+    await as("seller");
     await C.accept(d);
-    await C.deliver(dealId, "https://x.com/e2e/status/1");
-    await as(2);
-    await C.approveRelease(dealId);
-    d = await C.getDeal(dealId);
+    await C.deliver(id, "https://x.com/e2e/status/1");
+    d = await C.getDeal(id);
+    expect(d.status).toBe("Delivered");
+    expect(d.evidence.url).toBe("https://x.com/e2e/status/1");
+    // the program error surfaces from simulation, before any wallet prompt
+    await expect(C.approveRelease(id)).rejects.toMatchObject({ code: "NotAllowed" });
+
+    await as("buyer");
+    await C.approveRelease(id);
+    d = await C.getDeal(id);
     expect(d.status).toBe("Released");
-    expect((await C.getAccount(accounts[3])).usdc - before).toBeCloseTo(245, 5);
+    expect(d.owed.seller).toEqual({ usdc: 245, cry: 100 });
+
+    await as("seller");
+    const before = await C.getAccount(addr("seller"));
+    await C.claim(d, "seller");
+    const after = await C.getAccount(addr("seller"));
+    expect(after.usdc - before.usdc).toBe(245);
+    expect(after.cry - before.cry).toBe(100);
+    await expect(C.claim(await C.getDeal(id), "seller")).rejects.toMatchObject({ code: "NothingToClaim" });
+
+    // anyone can push the treasury's fee; then the buyer closes and gets the SOL deposit back
+    await C.claim(await C.getDeal(id), "treasury");
+    await as("buyer");
+    const sol = await conn.getBalance(people.buyer.publicKey);
+    await C.closeDeal(await C.getDeal(id));
+    expect(await C.getDeal(id)).toBeNull();
+    expect(await conn.getBalance(people.buyer.publicKey)).toBeGreaterThan(sol);
   });
 
-  it("dispute: VRF draws a panel, sealed votes, reveal, tally, finalize", async () => {
-    await as(2);
-    const dealId = await C.createDeal({ ...FORM, sellerAddress: ZERO_OK() });
-    await as(4); // open link: account #4 accepts
-    await C.accept(await C.getDeal(dealId));
-    await C.deliver(dealId, "https://x.com/e2e/status/2");
-    await as(2);
-    await C.openDispute(await C.getDeal(dealId), "No #ad in the post");
+  it("open link: first acceptor becomes the seller; buyer can cancel an unaccepted deal", async () => {
+    await as("buyer");
+    const open = await C.createDeal({ ...FORM, bond: 0, amount: 20 });
+    expect((await C.getDeal(open)).seller).toBe(C.OPEN_SELLER);
+    await as("stranger");
+    await C.accept(await C.getDeal(open));
+    expect((await C.getDeal(open)).seller).toBe(addr("stranger"));
 
-    const round = await waitFor(async () => {
-      const r = (await C.getDeal(dealId)).rounds[0];
-      return r.jurors.length === 3 ? r : null;
-    });
-    const idx = round.jurors.map((j) => accounts.findIndex((a) => a.toLowerCase() === j.toLowerCase()));
-    expect(idx.every((i) => i >= 5)).toBe(true);
-
-    for (const i of idx) {
-      await as(i);
-      await C.commitVote(dealId, 1, "Buyer");
-      expect(C.savedVote(dealId, 1).ruling).toBe("Buyer");
-    }
-    for (const i of idx) {
-      await as(i);
-      await C.revealVote(dealId, 1);
-    }
-    await C.tally(dealId);
-    let d = await C.getDeal(dealId);
-    expect(d.rounds[0].ruling).toBe("Buyer");
-    expect((await C.getAccount(accounts[idx[0]])).usdcOwed).toBeGreaterThan(0);
-
-    await travel(2 * 86400 + 60);
-    await C.finalize(dealId);
-    d = await C.getDeal(dealId);
-    expect(d.status).toBe("Refunded");
-
-    await as(idx[0]);
-    await C.withdraw();
-    expect((await C.getAccount(accounts[idx[0]])).usdcOwed).toBe(0);
+    await as("buyer");
+    const id = await C.createDeal({ ...FORM, amount: 30 });
+    await C.cancel(id);
+    const d = await C.getDeal(id);
+    expect(d.status).toBe("Cancelled");
+    const before = (await C.getAccount(addr("buyer"))).usdc;
+    await C.claim(d, "buyer");
+    expect((await C.getAccount(addr("buyer"))).usdc - before).toBe(30);
   });
 
-  it("reveal works on a fresh device by re-deriving the salt from a signature", async () => {
-    await as(2);
-    const dealId = await C.createDeal({ ...FORM, sellerAddress: accounts[3] });
-    await as(3);
-    await C.accept(await C.getDeal(dealId));
-    await C.deliver(dealId, "https://x.com/e2e/status/3");
-    await C.openDispute(await C.getDeal(dealId), "Buyer is stalling");
-    const r = await waitFor(async () => ((await C.getDeal(dealId)).rounds[0].jurors.length ? (await C.getDeal(dealId)).rounds[0] : null));
-    const i = accounts.findIndex((a) => a.toLowerCase() === r.jurors[0].toLowerCase());
-    await as(i);
-    await C.commitVote(dealId, 1, "Seller");
-    for (const k of Object.keys(mem)) delete mem[k]; // wipe local storage: new device
-    await travel(2 * 86400 + 60);
-    await C.revealVote(dealId, 1, undefined, "Seller");
-    expect((await C.getDeal(dealId)).rounds[0].votes[r.jurors[0]]).toBe("Seller");
+  it("lists my deals and rejects bad input", async () => {
+    const acct = await C.getAccount(addr("buyer"));
+    expect(acct.deals.length).toBeGreaterThanOrEqual(2);
+    expect(acct.deals.every((d) => d.buyer === addr("buyer") || d.seller === addr("buyer"))).toBe(true);
+    await as("buyer");
+    await expect(C.createDeal({ ...FORM, amount: 1 })).rejects.toMatchObject({ code: "AmountOutOfRange" });
+    await expect(C.createDeal({ ...FORM, amount: 1_000_000 })).rejects.toMatchObject({ code: "NotEnoughUsdc" });
+    await expect(C.createDeal({ ...FORM, sellerAddress: "0x1234" })).rejects.toThrow(/valid Solana address/);
   });
 
-  it("reports friendly contract errors", async () => {
-    await as(2);
-    const dealId = await C.createDeal({ ...FORM, sellerAddress: accounts[3] });
-    await as(4);
-    await expect(C.accept(await C.getDeal(dealId))).rejects.toThrow(/NotAllowed/);
+  it("staking: stake, join the pool, get the staker fee", async () => {
+    await as("seller");
+    await C.stake(1500);
+    await C.joinReviewers();
+    const a = await C.getAccount(addr("seller"));
+    expect(a.staked).toBe(1500);
+    expect(a.reviewer).toBe(true);
+    expect(a.feeBps).toBe(100);
+    await expect(C.unstake(1)).rejects.toMatchObject({ code: "NotAllowed" });
+  });
+
+  it("opening a dispute charges the fee and waits for the keeper's draw", async () => {
+    await as("buyer");
+    const id = await C.createDeal({ ...FORM, sellerAddress: addr("seller"), bond: 0 });
+    await as("seller");
+    await C.accept(await C.getDeal(id));
+    await C.deliver(id, "https://x.com/e2e/status/2");
+    await as("buyer");
+    const before = (await C.getAccount(addr("buyer"))).usdc;
+    await C.openDispute(await C.getDeal(id), "The post never mentioned @nova");
+    const d = await C.getDeal(id);
+    expect(d.status).toBe("Disputed");
+    expect(d.rounds[0]).toMatchObject({ n: 1, jurors: [], drawCommits: 0, feePool: 15 });
+    expect(before - (await C.getAccount(addr("buyer"))).usdc).toBe(15);
+  });
+
+  it("sealed-vote commitment matches the program's layout", async () => {
+    const deal = Keypair.generate().publicKey.toBase58();
+    const juror = Keypair.generate().publicKey;
+    const salt = new Uint8Array(32).fill(7);
+    const ours = await C.voteCommitment(deal, 2, juror, "Buyer", salt);
+    const expected = createHash("sha256")
+      .update(Buffer.concat([new PublicKey(deal).toBuffer(), Buffer.from([2]), juror.toBuffer(), Buffer.from([2]), Buffer.from(salt)]))
+      .digest();
+    expect(Buffer.from(ours).equals(expected)).toBe(true);
   });
 });
-
-function ZERO_OK() {
-  return "";
-}

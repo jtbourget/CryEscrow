@@ -1,0 +1,27 @@
+{
+  "name": "cry-escrow-solana",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cargo build-sbf --manifest-path programs/cry_escrow/Cargo.toml --sbf-out-dir target/deploy",
+    "build:devnet": "cargo build-sbf --manifest-path programs/cry_escrow/Cargo.toml --features devnet --sbf-out-dir target/devnet",
+    "idl": "anchor idl build -p cry_escrow -o target/idl/cry_escrow.json -t target/types/cry_escrow.ts && node -e \"require('fs').copyFileSync('target/idl/cry_escrow.json','../web/src/chain/idl.json')\"",
+    "test": "vitest run tests/escrow.test.js --testTimeout=120000",
+    "validator": "solana-test-validator --reset --ledger .ledger --quiet",
+    "setup:localnet": "node scripts/setup.js --cluster localnet",
+    "setup:devnet": "node scripts/setup.js --cluster devnet",
+    "faucet": "node scripts/faucet.js",
+    "keeper": "node scripts/keeper.js"
+  },
+  "dependencies": {
+    "@coral-xyz/anchor": "^0.31.1",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "@switchboard-xyz/on-demand": "^3.10.6"
+  },
+  "devDependencies": {
+    "@solana/kit": "^8.7.0",
+    "litesvm": "^1.6.5",
+    "vitest": "^5.1.2"
+  }
+}

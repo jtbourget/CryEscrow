@@ -1,10 +1,13 @@
-// Minimal injected-wallet connector (MetaMask, Rabby, Coinbase Wallet extension, …) on viem.
-import { createPublicClient, createWalletClient, custom, http } from "viem";
-import { CHAIN, CHAIN_ID, RPC_URL } from "./config.js";
+// Wallet Standard connector: Phantom, Solflare, Backpack and other Solana wallets register
+// themselves here, so no per-wallet adapters are needed.
+import { getWallets } from "@wallet-standard/app";
+import { PublicKey } from "@solana/web3.js";
+import { WALLET_CHAIN } from "./config.js";
 
-export const publicClient = CHAIN ? createPublicClient({ chain: CHAIN, transport: http(RPC_URL) }) : null;
+const isSolana = (w) =>
+  w.chains?.some((c) => c.startsWith("solana:")) && w.features["standard:connect"] && w.features["solana:signTransaction"];
 
-let state = { account: null, chainId: null, hasWallet: typeof window !== "undefined" && !!window.ethereum };
+let state = { wallets: [], wallet: null, account: null, publicKey: null };
 const listeners = new Set();
 const set = (patch) => {
   state = { ...state, ...patch };
@@ -13,48 +16,70 @@ const set = (patch) => {
 export const walletState = () => state;
 export const subscribeWallet = (fn) => (listeners.add(fn), () => listeners.delete(fn));
 
-export function walletClient() {
-  if (!window.ethereum || !state.account) throw new Error("Connect a wallet first");
-  return createWalletClient({ account: state.account, chain: CHAIN, transport: custom(window.ethereum) });
-}
+const LAST = "cry-wallet";
 
-export async function connect() {
-  if (!window.ethereum) throw new Error("No browser wallet found. Install MetaMask, Rabby or Coinbase Wallet.");
-  const [account] = await window.ethereum.request({ method: "eth_requestAccounts" });
-  const chainId = parseInt(await window.ethereum.request({ method: "eth_chainId" }), 16);
-  set({ account, chainId });
-  if (chainId !== CHAIN_ID) await switchChain();
-}
-
-export async function switchChain() {
-  const hex = "0x" + CHAIN_ID.toString(16);
-  try {
-    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] });
-  } catch (e) {
-    if (e.code !== 4902) throw e;
-    await window.ethereum.request({
-      method: "wallet_addEthereumChain",
-      params: [{
-        chainId: hex,
-        chainName: CHAIN.name,
-        nativeCurrency: CHAIN.nativeCurrency,
-        rpcUrls: CHAIN.rpcUrls.default.http,
-        blockExplorerUrls: CHAIN.blockExplorers ? [CHAIN.blockExplorers.default.url] : [],
-      }],
-    });
+let unsubscribe = null;
+function use(wallet, account) {
+  if (wallet !== state.wallet) {
+    unsubscribe?.();
+    // follow account switches inside the wallet
+    unsubscribe = wallet?.features["standard:events"]?.on("change", ({ accounts }) => {
+      if (accounts) use(wallet, accounts[0] || null);
+    }) || null;
   }
+  set({ wallet, account, publicKey: account ? new PublicKey(account.address) : null });
+  if (wallet) localStorage.setItem(LAST, wallet.name);
 }
 
-if (typeof window !== "undefined" && window.ethereum) {
-  window.ethereum.on?.("accountsChanged", (a) => set({ account: a[0] || null }));
-  window.ethereum.on?.("chainChanged", (c) => set({ chainId: parseInt(c, 16) }));
-  // restore an existing connection silently
-  window.ethereum
-    .request({ method: "eth_accounts" })
-    .then(async (a) => {
-      if (!a[0]) return;
-      const chainId = parseInt(await window.ethereum.request({ method: "eth_chainId" }), 16);
-      set({ account: a[0], chainId });
-    })
-    .catch(() => {});
+export async function connect(name) {
+  const wallet = state.wallets.find((w) => w.name === name) || state.wallets[0];
+  if (!wallet) throw new Error("No Solana wallet found. Install Phantom, Solflare or Backpack.");
+  const { accounts } = await wallet.features["standard:connect"].connect();
+  use(wallet, accounts[0] || null);
+}
+
+export async function disconnect() {
+  await state.wallet?.features["standard:disconnect"]?.disconnect();
+  localStorage.removeItem(LAST);
+  use(null, null);
+}
+
+/** Sign a serialized transaction with the connected wallet. Returns signed bytes. */
+export async function signTransaction(bytes) {
+  if (!state.account) throw new Error("Connect a wallet first");
+  const [out] = await state.wallet.features["solana:signTransaction"].signTransaction({
+    account: state.account,
+    transaction: bytes,
+    chain: WALLET_CHAIN,
+  });
+  return out.signedTransaction;
+}
+
+/** Sign a plain message (free, moves no funds). Returns the signature bytes. */
+export async function signMessage(text) {
+  const f = state.wallet?.features["solana:signMessage"];
+  if (!f) throw new Error("This wallet can't sign messages");
+  const [out] = await f.signMessage({ account: state.account, message: new TextEncoder().encode(text) });
+  return out.signature;
+}
+
+/** For tests and embedded wallets: register a Wallet Standard wallet object directly. */
+export function registerWallet(w) {
+  w.__local = true;
+  set({ wallets: [...state.wallets.filter((x) => x.name !== w.name), w] });
+}
+
+if (typeof window !== "undefined") {
+  const api = getWallets();
+  const refresh = () => {
+    const wallets = api.get().filter(isSolana);
+    set({ wallets: [...wallets, ...state.wallets.filter((w) => w.__local)] });
+    const last = localStorage.getItem(LAST);
+    const w = wallets.find((x) => x.name === last);
+    // reconnect silently if the wallet still lists an authorized account
+    if (w && !state.account && w.accounts?.[0]) use(w, w.accounts[0]);
+  };
+  api.on("register", refresh);
+  api.on("unregister", refresh);
+  refresh();
 }

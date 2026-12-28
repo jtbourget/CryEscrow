@@ -13,8 +13,11 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "private": true,
   "dependencies": {
-    "viem": "^2.58.15"
-  },
-  "private": true
+    "@coral-xyz/anchor": "^0.31.1",
+    "@noble/curves": "^2.5.2",
+    "@solana/web3.js": "^1.99.0",
+    "bs58": "^6.0.0"
+  }
 }

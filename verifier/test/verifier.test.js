@@ -58,3 +58,21 @@ test("without platform data, text checks wait for a human instead of failing", (
   assert.equal(r.failed, 0);
   assert.equal(r.checks.find((c) => c.id === "disclosure").state, "pending");
 });
+
+test("reports are ed25519-signed and tampering is detected", async () => {
+  const { Keypair } = await import("@solana/web3.js");
+  const { writeFileSync, mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { loadSigner, verifyReport } = await import("../src/sign.js");
+  const kp = Keypair.generate();
+  const file = join(mkdtempSync(join(tmpdir(), "cry-")), "key.json");
+  writeFileSync(file, JSON.stringify([...kp.secretKey]));
+  const signer = loadSigner({ VERIFIER_KEYPAIR: file });
+  assert.equal(signer.publicKey, kp.publicKey.toBase58());
+  const body = { cluster: "devnet", deal: "D1", summary: "All checks passed", checks: [] };
+  const report = { ...body, signer: signer.publicKey, signature: signer.sign(JSON.stringify(body)) };
+  assert.equal(verifyReport(report, kp.publicKey.toBase58()), true);
+  assert.equal(verifyReport({ ...report, summary: "tampered" }, kp.publicKey.toBase58()), false);
+  assert.equal(verifyReport(report, Keypair.generate().publicKey.toBase58()), false);
+});

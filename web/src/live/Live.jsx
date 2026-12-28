@@ -1,7 +1,8 @@
+import "../polyfills.js"; // must run before the Solana libraries load
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import * as C from "../chain/escrow.js";
-import { CHAIN, CHAIN_ID, DEPLOYMENT, EXPLORER, VERIFIER_URL } from "../chain/config.js";
-import { connect, subscribeWallet, switchChain, walletState } from "../chain/wallet.js";
+import { CLUSTER, CLUSTER_NAME, DEPLOYMENT, IS_MAINNET, VERIFIER_URL, explorer } from "../chain/config.js";
+import { connect, disconnect, subscribeWallet, walletState } from "../chain/wallet.js";
 import { DealForm } from "../pages/NewDeal.jsx";
 import { Timeline } from "../pages/DealPage.jsx";
 import { Badge, go, rel, usd, useToast, when } from "../ui.jsx";
@@ -9,9 +10,9 @@ import { Badge, go, rel, usd, useToast, when } from "../ui.jsx";
 // ------------------------------------------------------------------ hooks
 
 const useWallet = () => useSyncExternalStore(subscribeWallet, walletState);
-const short = (a) => (a ? `${a.slice(0, 6)}…${a.slice(-4)}` : "");
-const same = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
-const ZERO = "0x0000000000000000000000000000000000000000";
+const short = (a) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "");
+const same = (a, b) => !!a && !!b && a === b;
+const DEAL_ID = /^\/app\/deal\/([1-9A-HJ-NP-Za-km-z]{32,44})/;
 
 const FRIENDLY = {
   NotAllowed: "Your wallet can't do that on this deal.",
@@ -20,16 +21,22 @@ const FRIENDLY = {
   TooLate: "Too late: that window has closed.",
   AmountOutOfRange: "Amount is outside the allowed deal size.",
   BadParams: "Something in the input isn't valid.",
-  EnforcedPause: "New deals are paused right now.",
-  ERC20InsufficientBalance: "Not enough tokens in your wallet.",
+  Paused: "New deals are paused right now.",
+  TermsMismatch: "The terms changed since you loaded them. Refresh and read them again.",
+  NothingToClaim: "Nothing left to claim here.",
+  CommitmentMismatch: "That isn't the vote you sealed. Pick the other option.",
+  RandomnessNotRevealed: "The random draw isn't revealed yet. Try again in a minute.",
+  InsufficientFunds: "Not enough tokens or SOL in your wallet for this.",
+  NotEnoughUsdc: "Not enough USDC in your wallet.",
+  AccountNotInitialized: "You don't have that token in this wallet yet.",
 };
 
 function errText(e) {
-  const all = `${e?.message || ""}\n${e?.details || ""}`;
-  if (/User rejected|denied/i.test(all)) return "Cancelled in wallet";
-  const name = all.match(/Error: (\w+)\(/)?.[1];
-  if (name && FRIENDLY[name]) return FRIENDLY[name];
-  return (e?.shortMessage || e?.message || String(e)).split("\n")[0];
+  const all = `${e?.message || ""}`;
+  if (/User rejected|denied|rejected the request/i.test(all)) return "Cancelled in wallet";
+  if (e?.code && FRIENDLY[e.code]) return FRIENDLY[e.code];
+  if (/AccountNotFound|no record of a prior credit/i.test(all)) return "This wallet needs a little SOL for network fees.";
+  return all.split("\n")[0] || String(e);
 }
 
 /** Run a transaction with status + error toasts. */
@@ -63,9 +70,9 @@ function useLiveData() {
   const refresh = useCallback(async () => {
     if (!DEPLOYMENT) return;
     setParams(await C.getParams());
-    if (w.account && w.chainId === CHAIN_ID) setAcct(await C.getAccount(w.account));
+    if (w.publicKey) setAcct(await C.getAccount(w.publicKey.toBase58()));
     else setAcct(null);
-  }, [w.account, w.chainId]);
+  }, [w.publicKey]);
   useEffect(() => {
     refresh().catch(console.error);
     const t = setInterval(() => refresh().catch(() => {}), 15000);
@@ -74,12 +81,9 @@ function useLiveData() {
   return { w, params, acct, refresh };
 }
 
-const Addr = ({ a }) =>
-  EXPLORER ? (
-    <a className="mono" href={`${EXPLORER}/address/${a}`} target="_blank" rel="noreferrer">{short(a)}</a>
-  ) : (
-    <span className="mono">{short(a)}</span>
-  );
+const Addr = ({ a }) => (
+  <a className="mono" href={explorer("address", a)} target="_blank" rel="noreferrer" title={a}>{short(a)}</a>
+);
 
 // ------------------------------------------------------------------ shell
 
@@ -95,9 +99,9 @@ export default function Live({ path }) {
           <div className="card">
             <h2>Live mode isn't deployed yet</h2>
             <p>
-              No contract is configured for {CHAIN?.name || `chain ${CHAIN_ID}`}. Deploy with{" "}
-              <code className="mono">npm run deploy:base-sepolia</code> in <code className="mono">contracts/</code>, then{" "}
-              <code className="mono">npm run export-abi</code>. See <b>docs/LAUNCH.md</b>.
+              No program is configured for {CLUSTER_NAME}. Run <code className="mono">npm run setup:devnet</code> in{" "}
+              <code className="mono">solana/</code> (it writes <code className="mono">web/src/chain/deployments.json</code>). See{" "}
+              <b>docs/LAUNCH.md</b>.
             </p>
             <a className="btn" href="#/">Back to the demo</a>
           </div>
@@ -106,10 +110,25 @@ export default function Live({ path }) {
     );
   }
 
-  const wrongChain = w.account && w.chainId !== CHAIN_ID;
+  if (IS_MAINNET && !import.meta.env.VITE_TOS_URL) {
+    return (
+      <section>
+        <div className="wrap">
+          <div className="card">
+            <h2>Not open yet</h2>
+            <p>Live deals on Solana open once the Terms of Service are published.</p>
+            <a className="btn" href="#/">Try the demo</a>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   let page;
-  const m = path.match(/^\/app\/deal\/(\d+)/);
-  if (m) page = <LiveDeal id={Number(m[1])} data={data} />;
+  const m = path.match(DEAL_ID);
+  const accepted = localStorage.getItem("cry-risks-accepted") === "1";
+  if (!accepted) page = <AcceptRisks />;
+  else if (m) page = <LiveDeal id={m[1]} data={data} />;
   else if (path === "/app/new") page = <LiveNew data={data} />;
   else if (path === "/app/review") page = <LiveReview data={data} />;
   else page = <LiveDeals data={data} />;
@@ -118,26 +137,24 @@ export default function Live({ path }) {
     <>
       <div className="demobar">
         <div className="wrap">
-          <span><b style={{ color: "var(--blue)" }}>LIVE</b> · {CHAIN?.name}</span>
-          {!w.hasWallet ? (
-            <span>Install a browser wallet to continue</span>
-          ) : !w.account ? (
-            <button className="chip" onClick={() => run(() => connect())}>Connect wallet</button>
-          ) : wrongChain ? (
-            <button className="chip" onClick={() => run(() => switchChain())}>Switch to {CHAIN.name}</button>
+          <span><b style={{ color: "var(--blue)" }}>LIVE</b> · {CLUSTER_NAME}</span>
+          {w.wallets.length === 0 ? (
+            <span>Install a Solana wallet (Phantom, Solflare or Backpack) to continue</span>
+          ) : !w.publicKey ? (
+            w.wallets.map((x) => (
+              <button key={x.name} className="chip" disabled={!!busy} onClick={() => run(() => connect(x.name))}>
+                Connect {w.wallets.length > 1 ? x.name : "wallet"}
+              </button>
+            ))
           ) : (
-            <span className="mono">{short(w.account)}</span>
+            <button className="chip mono" title="Disconnect" onClick={() => disconnect()}>{short(w.publicKey.toBase58())} ✕</button>
           )}
           {acct && (
             <span className="mono">
               {acct.usdc.toLocaleString()} USDC · {acct.cry.toLocaleString()} CRY
             </span>
           )}
-          {acct && (acct.usdcOwed > 0 || acct.cryOwed > 0) && (
-            <button className="chip" disabled={!!busy} onClick={() => run((s) => C.withdraw(s), "Withdrawn")}>
-              Withdraw {acct.usdcOwed > 0 ? `${acct.usdcOwed} USDC` : ""} {acct.cryOwed > 0 ? `${acct.cryOwed} CRY` : ""}
-            </button>
-          )}
+          {acct && acct.sol < 0.02 && <b>Add a little SOL for fees and deposits</b>}
           <span className="spacer" />
           {params?.paused && <b>New deals paused</b>}
           <a className="chip" href="#/">Exit to demo</a>
@@ -148,10 +165,37 @@ export default function Live({ path }) {
   );
 }
 
+function AcceptRisks() {
+  const [ok, setOk] = useState(false);
+  return (
+    <section>
+      <div className="wrap" style={{ maxWidth: 760 }}>
+        <div className="card">
+          <h2>Before you use real money</h2>
+          <ul>
+            <li>Deals settle on {CLUSTER_NAME} in USDC through an on-chain program. Transactions can't be reversed.</li>
+            <li>Disputes are decided by staked reviewers, with one appeal. They can be wrong.</li>
+            <li>Programs can have bugs, even after an audit. Only lock what you can afford to lose.</li>
+            <li>Each deal holds a small SOL deposit for its accounts. It goes back to the buyer when the deal is closed.</li>
+          </ul>
+          <p><a href="#/terms">Read the full terms & risks</a></p>
+          <label className="check" style={{ margin: "16px 0" }}>
+            <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
+            I've read the terms and risks and accept them.
+          </label>
+          <button className="btn" disabled={!ok} onClick={() => { localStorage.setItem("cry-risks-accepted", "1"); window.location.reload(); }}>
+            Continue
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function NeedWallet() {
   return (
     <div className="card blue">
-      Connect a wallet on {CHAIN?.name} (black bar above) to continue.
+      Connect a Solana wallet (black bar above) to continue. Make sure it's set to {CLUSTER_NAME}.
     </div>
   );
 }
@@ -187,11 +231,8 @@ function LiveNew({ data }) {
 
 function LiveDeals({ data }) {
   const { acct } = data;
-  const [deals, setDeals] = useState(null);
-  useEffect(() => {
-    if (!acct) return;
-    Promise.all(acct.deals.slice(0, 30).map((id) => C.getDeal(id))).then(setDeals).catch(console.error);
-  }, [acct?.deals.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const deals = acct?.deals ?? null;
+  const mine = data.w.publicKey?.toBase58();
 
   return (
     <section>
@@ -218,10 +259,11 @@ function LiveDeals({ data }) {
               deals.map((d) => (
                 <a className="deal-row" key={d.id} href={`#/app/deal/${d.id}`}>
                   <span>
-                    <b className="t">{d.title || `Deal #${d.id}`}</b>
+                    <b className="t">{d.title || `Deal ${short(d.id)}`}</b>
                     <br />
                     <span className="small muted">
-                      #{d.id} · {same(d.buyer, data.w.account) ? "you're buying" : "you're selling"} · deadline {when(d.deadline)}
+                      {short(d.id)} · {same(d.buyer, mine) ? "you're buying" : "you're selling"} · deadline {when(d.deadline)}
+                      {owedTo(d, mine) && " · payout ready"}
                     </span>
                   </span>
                   <b>{usd(d.amount)}</b>
@@ -236,11 +278,19 @@ function LiveDeals({ data }) {
   );
 }
 
+/** What a settled deal still owes `who`, if anything. */
+function owedTo(d, who) {
+  const side = same(d.buyer, who) ? "buyer" : same(d.seller, who) ? "seller" : null;
+  if (!side) return null;
+  const o = d.owed[side];
+  return o.usdc > 0 || o.cry > 0 ? { side, ...o } : null;
+}
+
 function useReport(d) {
   const [report, setReport] = useState(undefined);
   useEffect(() => {
     if (!d?.evidence || !VERIFIER_URL) return setReport(null);
-    fetch(`${VERIFIER_URL}/reports/${CHAIN_ID}/${d.id}`)
+    fetch(`${VERIFIER_URL}/reports/${CLUSTER}/${d.id}`)
       .then((r) => (r.ok ? r.json() : null))
       .then(setReport)
       .catch(() => setReport(null));
@@ -266,10 +316,10 @@ function LiveDeal({ id, data }) {
   const [run, busy] = useTx(load);
   const report = useReport(d);
 
-  if (d === undefined) return <section className="wrap"><p>Loading deal #{id}…</p></section>;
-  if (d === null) return <section className="wrap empty"><h2>Deal #{id} not found</h2></section>;
+  if (d === undefined) return <section className="wrap"><p>Loading deal {short(id)}…</p></section>;
+  if (d === null) return <section className="wrap empty"><h2>Deal {short(id)} not found</h2><p>It may have been closed after paying out.</p></section>;
 
-  const me = w.account;
+  const me = w.publicKey?.toBase58() ?? null;
   const role = same(me, d.buyer) ? "buyer" : same(me, d.seller) ? "seller" : null;
   const link = `${window.location.origin}${window.location.pathname}#/app/deal/${d.id}`;
   const view = { ...d, acceptedAt: d.status !== "Open" && d.status !== "Cancelled" ? 1 : null };
@@ -281,13 +331,13 @@ function LiveDeal({ id, data }) {
           <div className="row" style={{ marginBottom: 10 }}>
             <Badge status={d.status} />
             <span className="muted">
-              Deal #{d.id} · {d.kind === "influencer" ? `Paid post · ${d.platform}` : "Custom work"} · fee {d.feeBps ? d.feeBps / 100 + "%" : "set on accept"}
+              Deal {short(d.id)} · {d.kind === "influencer" ? `Paid post · ${d.platform}` : "Custom work"} · fee {d.feeBps ? d.feeBps / 100 + "%" : "set on accept"}
             </span>
           </div>
-          <h2 style={{ marginBottom: 8 }}>{d.title || `Deal #${d.id}`}</h2>
+          <h2 style={{ marginBottom: 8 }}>{d.title || `Deal ${short(d.id)}`}</h2>
           <p style={{ fontSize: 22 }}>
             <b>{usd(d.amount)}</b> locked by <Addr a={d.buyer} /> for{" "}
-            {d.seller === ZERO ? "whoever accepts (open link)" : <Addr a={d.seller} />} {d.sellerHandle && `(${d.sellerHandle})`}
+            {d.seller === C.OPEN_SELLER ? "whoever accepts (open link)" : <Addr a={d.seller} />} {d.sellerHandle && `(${d.sellerHandle})`}
           </p>
         </div>
 
@@ -324,7 +374,8 @@ function LiveDeal({ id, data }) {
               <dt>Seller bond</dt><dd>{d.bond} CRY</dd>
               <dt>Dispute fee</dt><dd>{usd(d.disputeFee)} (appeal {usd(d.appealFee)})</dd>
               <dt>Terms hash</dt><dd className="mono small" style={{ wordBreak: "break-all" }}>{d.termsHash}</dd>
-              <dt>Contract</dt><dd><Addr a={DEPLOYMENT.escrow} /></dd>
+              <dt>Deal account</dt><dd><Addr a={d.id} /></dd>
+              <dt>Program</dt><dd><Addr a={DEPLOYMENT.programId} /></dd>
             </dl>
           </div>
         </div>
@@ -342,12 +393,12 @@ function LiveActions({ d, role, me, now, run, params }) {
 
   switch (d.status) {
     case "Open": {
-      const canAccept = !role ? d.seller === ZERO : role === "seller";
+      const canAccept = !role ? d.seller === C.OPEN_SELLER : role === "seller";
       if (role === "buyer")
         return (
           <>
             <p>Waiting for the seller to accept. Nobody has, so you can still take the money back.</p>
-            <button className="btn ghost" onClick={() => run((s) => C.cancel(d.id, s), "Cancelled. USDC returned.")}>Cancel & refund</button>
+            <button className="btn ghost" onClick={() => run((s) => C.cancel(d.id, s), "Cancelled. Claim your USDC below.")}>Cancel & refund</button>
           </>
         );
       if (canAccept)
@@ -369,7 +420,7 @@ function LiveActions({ d, role, me, now, run, params }) {
         return (
           <>
             <p><b>The seller missed the deadline.</b> The buyer gets a full refund plus {d.bondSlashBps / 100}% of the bond.</p>
-            <button className="btn" onClick={() => run((s) => C.refundGhosted(d.id, s), "Refunded.")}>Refund the buyer</button>
+            <button className="btn" onClick={() => run((s) => C.refundGhosted(d.id, s), "Refunded. The buyer can claim now.")}>Refund the buyer</button>
           </>
         );
       if (role === "seller")
@@ -378,7 +429,7 @@ function LiveActions({ d, role, me, now, run, params }) {
             <p>Deliver {rel(d.deadline - now)}.</p>
             <div className="field">
               <label htmlFor="ev">{d.kind === "influencer" ? "Post link" : "Delivery link"}</label>
-              <input id="ev" required maxLength={500} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://x.com/you/status/…" />
+              <input id="ev" required maxLength={200} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://x.com/you/status/…" />
               <p className="hint">The verifier reads the post from the platform. Don't delete it during the stay-up period.</p>
             </div>
             <button className="btn">Submit delivery</button>
@@ -388,7 +439,7 @@ function LiveActions({ d, role, me, now, run, params }) {
         return (
           <>
             <p>Seller has until {when(d.deadline)} ({rel(d.deadline - now)}). Already happy? Release early.</p>
-            <button className="btn ghost" onClick={() => run((s) => C.approveRelease(d.id, s), "Released.")}>Release early</button>
+            <button className="btn ghost" onClick={() => run((s) => C.approveRelease(d.id, s), "Released. The seller can claim now.")}>Release early</button>
           </>
         );
       return <p>Seller is working on it.</p>;
@@ -398,15 +449,15 @@ function LiveActions({ d, role, me, now, run, params }) {
         <>
           <p>{open ? `Review window closes ${rel(reviewEnd - now)}. No objection = automatic release.` : "Review window closed with no dispute. Anyone can release."}</p>
           <div className="row">
-            {role === "buyer" && <button className="btn" onClick={() => run((s) => C.approveRelease(d.id, s), "Released. Seller paid.")}>Approve & release</button>}
-            {!open && <button className="btn" onClick={() => run((s) => C.claimAfterReview(d.id, s), "Released to seller.")}>Release now</button>}
+            {role === "buyer" && <button className="btn" onClick={() => run((s) => C.approveRelease(d.id, s), "Released. The seller can claim now.")}>Approve & release</button>}
+            {!open && <button className="btn" onClick={() => run((s) => C.claimAfterReview(d.id, s), "Released. The seller can claim now.")}>Release now</button>}
             {open && role && !disputing && <button className="btn ghost" onClick={() => setDisputing(true)}>Dispute</button>}
           </div>
           {disputing && open && role && (
             <form style={{ marginTop: 18 }} onSubmit={(e) => { e.preventDefault(); run((s) => C.openDispute(d, reason, s), "Dispute opened. Reviewers are being drawn."); }}>
               <div className="field">
                 <label htmlFor="reason">What went wrong?</label>
-                <textarea id="reason" required maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+                <textarea id="reason" required maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />
                 <p className="hint">Public and permanent. Costs {usd(d.disputeFee)}, paid to reviewers who vote with the majority.</p>
               </div>
               <button className="btn danger">Open dispute</button>
@@ -418,8 +469,38 @@ function LiveActions({ d, role, me, now, run, params }) {
     case "Disputed":
       return <p>Under review. See the panel below.</p>;
     default:
-      return <p>This deal is closed ({d.status}). Anything owed to you that couldn't be sent directly shows as “Withdraw” in the black bar.</p>;
+      return <Payouts d={d} me={me} run={run} />;
   }
+}
+
+/** Settled deals pay out by claim, one side at a time, so one side's frozen account can't block the other. */
+function Payouts({ d, me, run }) {
+  const mine = owedTo(d, me);
+  const pending = ["buyer", "seller", "treasury"].filter((p) => d.owed[p].usdc > 0 || d.owed[p].cry > 0);
+  const amount = (o) => [o.usdc > 0 && usd(o.usdc), o.cry > 0 && `${o.cry} CRY`].filter(Boolean).join(" + ");
+  const drained = pending.length === 0 && d.jurorFees === 0;
+  return (
+    <>
+      <p>This deal is settled ({d.status}).</p>
+      {mine ? (
+        <button className="btn" onClick={() => run((s) => C.claim(d, mine.side, s), "Paid out to your wallet.")}>
+          Claim {amount(mine)}
+        </button>
+      ) : null}
+      {pending.filter((p) => p !== mine?.side).map((p) => (
+        <p key={p} className="small">
+          Still owed to the {p}: {amount(d.owed[p])}.{" "}
+          <button className="chip" onClick={() => run((s) => C.claim(d, p, s), `Paid out to the ${p}.`)}>Send it</button>
+        </p>
+      ))}
+      {drained && same(d.buyer, me) && (
+        <button className="btn ghost" onClick={() => run((s) => C.closeDeal(d, s), "Closed. SOL deposit returned.")}>
+          Close deal & get SOL deposit back
+        </button>
+      )}
+      {drained && !same(d.buyer, me) && <p className="small muted">Everything is paid out.</p>}
+    </>
+  );
 }
 
 function LiveEvidence({ d, report }) {
@@ -456,19 +537,21 @@ function LiveRound({ d, r, me, role, now, run, busy, params }) {
   const mine = amJuror ? r.jurors.find((j) => same(j, me)) : null;
   const saved = isCurrent && mine ? C.savedVote(d.id, r.n) : null;
   const drawn = r.jurors.length > 0;
-  const allCommitted = drawn && r.commits === r.jurors.length;
-  const inCommit = drawn && !r.ruling && now < r.commitEnd && !allCommitted;
-  const inReveal = drawn && !r.ruling && (now >= r.commitEnd || allCommitted) && now < r.revealEnd;
+  const seated = drawn && r.seated;
+  const allCommitted = seated && r.commits === r.jurors.length;
+  const inCommit = seated && !r.ruling && now < r.commitEnd && !allCommitted;
+  const inReveal = seated && !r.ruling && (now >= r.commitEnd || allCommitted) && now < r.revealEnd;
   const revealed = r.sellerVotes + r.buyerVotes;
-  const canTally = drawn && !r.ruling && (now >= r.revealEnd || revealed === r.jurors.length);
+  const canTally = seated && !r.ruling && (now >= r.revealEnd || revealed === r.jurors.length);
   const loser = r.ruling === "Split" ? ["buyer", "seller"] : r.ruling === "Seller" ? ["buyer"] : r.ruling === "Buyer" ? ["seller"] : [];
+  const coherent = mine && r.ruling && r.votes[mine] !== "None" && (r.ruling === "Split" || r.votes[mine] === r.ruling);
 
   return (
     <div className="card">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <h3 style={{ margin: 0 }}>{r.n === 1 ? "Review panel" : "Appeal panel"}</h3>
         <span className="badge">
-          {r.ruling ? `Ruling: ${r.ruling}` : !drawn ? "drawing" : inCommit ? `${r.commits}/${r.jurors.length} sealed` : `${revealed}/${r.jurors.length} revealed`}
+          {r.ruling ? `Ruling: ${r.ruling}` : !drawn ? "drawing" : !seated ? "drawn" : inCommit ? `${r.commits}/${r.jurors.length} sealed` : `${revealed}/${r.jurors.length} revealed`}
         </span>
       </div>
       <p className="small muted" style={{ marginTop: 8 }}>
@@ -477,15 +560,22 @@ function LiveRound({ d, r, me, role, now, run, busy, params }) {
         {inReveal && ` · reveal by ${when(r.revealEnd)}`}
       </p>
 
-      {!drawn && isCurrent && (
+      {!seated && isCurrent && !r.tallied && (
         <>
-          <p>Drawing reviewers with Chainlink VRF. This normally takes a minute.</p>
+          {!drawn ? (
+            <p>
+              Reviewers are drawn from the staked pool with Switchboard randomness. The keeper usually does it within minutes
+              {r.drawCommits > 0 ? ` (draw attempt ${r.drawCommits})` : ""}.
+            </p>
+          ) : (
+            <p>Reviewers drawn. Seating them locks their stake for this case and starts the voting clock.</p>
+          )}
           <div className="row">
-            {now >= r.lastRequestAt + (params?.redrawDelay ?? 3600000) && (
-              <button className="btn sm ghost" disabled={!!busy} onClick={() => run((s) => C.requestRedraw(d.id, s), "New draw requested.")}>Request a new draw</button>
+            {drawn && (
+              <button className="btn sm" disabled={!!busy} onClick={() => run((s) => C.seatJurors(d, s), "Panel seated. Voting is open.")}>Seat panel</button>
             )}
-            {now >= r.openedAt + (params?.maxDrawDelay ?? 7 * 86400000) && (
-              <button className="btn sm" disabled={!!busy} onClick={() => run((s) => C.resolveStalled(d.id, s), "Resolved without a panel.")}>
+            {now >= r.openedAt + (params?.maxDrawDelay ?? 3 * 86400000) && (
+              <button className="btn sm" disabled={!!busy} onClick={() => run((s) => C.resolveStalled(d, s), "Resolved without a panel.")}>
                 Resolve without panel
               </button>
             )}
@@ -495,7 +585,7 @@ function LiveRound({ d, r, me, role, now, run, busy, params }) {
 
       {r.jurors.map((j) => (
         <div className="juror" key={j}>
-          <span className="avatar">{j.slice(2, 3).toUpperCase()}</span>
+          <span className="avatar">{j.slice(0, 1).toUpperCase()}</span>
           <span className="name"><Addr a={j} /> {same(j, me) && <b>(you)</b>}</span>
           <span className="small">
             {r.votes[j] !== "None" ? `voted ${r.votes[j] === "Seller" ? "pay seller" : "refund buyer"}` : r.committed[j] ? "sealed ✓" : r.ruling ? "didn't vote" : "deciding…"}
@@ -537,7 +627,12 @@ function LiveRound({ d, r, me, role, now, run, busy, params }) {
       )}
 
       <div className="row" style={{ marginTop: 16 }}>
-        {isCurrent && canTally && <button className="btn" disabled={!!busy} onClick={() => run((s) => C.tally(d.id, s), "Votes counted.")}>Count votes</button>}
+        {isCurrent && canTally && <button className="btn" disabled={!!busy} onClick={() => run((s) => C.tally(d, s), "Votes counted.")}>Count votes</button>}
+        {coherent && r.feeShare > 0 && !r.feeClaimed[mine] && (
+          <button className="btn" disabled={!!busy} onClick={() => run((s) => C.claimJurorFee(d, r.n, mine, s), "Reviewer fee paid.")}>
+            Claim {usd(r.feeShare)} reviewer fee
+          </button>
+        )}
         {isCurrent && r.ruling && r.n === 1 && now < r.appealEnd && loser.includes(role) && (
           <button className="btn ghost" disabled={!!busy} onClick={() => run((s) => C.appeal(d, "Appeal requested by " + role, s), "Appeal filed.")}>
             Appeal ({usd(d.appealFee)})
@@ -605,9 +700,9 @@ function LiveReview({ data }) {
             ) : (
               acct.cases.map((id) => (
                 <a key={id} className="deal-row" href={`#/app/deal/${id}`}>
-                  <b className="t">Deal #{id}</b>
+                  <b className="t mono">Deal {short(id)}</b>
                   <span />
-                  <span className="badge">Open</span>
+                  <span className="small">View →</span>
                 </a>
               ))
             )}

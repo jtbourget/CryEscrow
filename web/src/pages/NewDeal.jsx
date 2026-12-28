@@ -48,7 +48,7 @@ export default function NewDeal() {
 
 /**
  * Shared deal form. In live mode it also asks for the seller's wallet address and
- * enforces the contract's min / max deal size.
+ * enforces the program's min / max deal size.
  */
 export function DealForm({ balance, feeBps, baseFeeBps, bondSlashBps, onSubmit, live = false, minDeal, maxDeal, busy }) {
   const [f, setF] = useState(INFLUENCER);
@@ -128,8 +128,8 @@ export function DealForm({ balance, feeBps, baseFeeBps, bondSlashBps, onSubmit, 
             {live && (
               <div className="field">
                 <label htmlFor="seller-addr">Seller wallet <span className="muted small">(optional)</span></label>
-                <input id="seller-addr" value={f.sellerAddress || ""} onChange={set("sellerAddress")} placeholder="0x…"
-                  pattern="^0x[0-9a-fA-F]{40}$" className="mono" />
+                <input id="seller-addr" value={f.sellerAddress || ""} onChange={set("sellerAddress")} placeholder="Seller's Solana address"
+                  pattern="^[1-9A-HJ-NP-Za-km-z]{32,44}$" className="mono" />
                 <p className="hint">Leave blank for an open link: whoever accepts first becomes the seller.</p>
               </div>
             )}

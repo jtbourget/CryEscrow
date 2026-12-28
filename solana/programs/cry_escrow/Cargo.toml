@@ -1,0 +1,28 @@
+[package]
+name = "cry-escrow"
+version = "0.1.0"
+description = "Cry Escrow: protected USDC deals with staked reviewer disputes"
+edition = "2021"
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "cry_escrow"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+custom-heap = []
+custom-panic = []
+anchor-debug = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+# Use Switchboard's devnet program id when checking randomness accounts.
+devnet = []
+
+[dependencies]
+anchor-lang = { version = "0.31.1", features = ["init-if-needed"] }
+anchor-spl = { version = "0.31.1", default-features = false, features = ["token", "token_2022", "associated_token", "mint"] }
+bytemuck = { version = "1", features = ["derive", "min_const_generics"] }

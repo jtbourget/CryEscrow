@@ -1,4 +1,4 @@
-// Demo escrow engine. Mirrors the rules in contracts/contracts/CryEscrow.sol so the whole
+// Demo escrow engine. Mirrors the rules in solana/programs/cry_escrow/src/lib.rs so the whole
 // flow can be tried in the browser without a wallet. State lives in localStorage.
 import { verifyPost } from "./verify.js";
 

@@ -1,7 +1,9 @@
 node_modules/
 dist/
-contracts/artifacts/
-contracts/cache/
-contracts/typechain-types/
-contracts/coverage/
 .env
+.env.local
+verifier/data/
+# Solana build output and local keys (back up target/deploy/*-keypair.json: it is the program id)
+solana/target/
+solana/.keys/
+solana/.ledger/

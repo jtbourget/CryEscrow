@@ -16,7 +16,7 @@ const TOKEN = [
 
 const RISKS = [
   ["Legal", "Holding other people's money can trigger money-transmission rules. Get legal advice before real funds touch this."],
-  ["Security", "The escrow contract needs a professional audit. The juror draw should move to a VRF."],
+  ["Security", "The escrow program needs a professional audit before it holds real money. Reviewers are drawn with Switchboard randomness."],
   ["Bad rulings", "Reviewers could collude. Panels are drawn at random, non-parties only, and appeals go to 5 fresh reviewers."],
   ["Competition", "Crypto escrow isn't new. The edge: one niche (paid posts) and a deal link that takes under a minute."],
 ];

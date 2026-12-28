@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
 import { DAY, HOUR, now, resetDemo, setPersona, timeTravel, loadSamples } from "./engine.js";
 import { Logo, ToastCtx, useStore, useTick, when } from "./ui.jsx";
 import Landing from "./pages/Landing.jsx";
@@ -6,7 +6,10 @@ import NewDeal from "./pages/NewDeal.jsx";
 import DealPage from "./pages/DealPage.jsx";
 import Deals from "./pages/Deals.jsx";
 import Review from "./pages/Review.jsx";
-import Live from "./live/Live.jsx";
+import Terms from "./pages/Terms.jsx";
+
+// The live app pulls in the Solana libraries; load it only when someone opens it.
+const Live = lazy(() => import("./live/Live.jsx"));
 
 function useHashRoute() {
   const get = () => window.location.hash.replace(/^#/, "") || "/";
@@ -78,8 +81,9 @@ export default function App() {
   const live = path.startsWith("/app");
   let page;
   const deal = path.match(/^\/deal\/(\w+)/);
-  if (live) page = <Live path={path} />;
+  if (live) page = <Suspense fallback={<section className="wrap"><p>Loading live app…</p></section>}><Live path={path} /></Suspense>;
   else if (deal) page = <DealPage id={deal[1]} />;
+  else if (path === "/terms") page = <Terms />;
   else if (path === "/new") page = <NewDeal />;
   else if (path === "/deals") page = <Deals />;
   else if (path === "/review") page = <Review />;
@@ -122,7 +126,7 @@ export default function App() {
             <b>Cry Escrow</b> — Everybody cries when they get ghosted. Lock the deal first.
           </span>
           <span className="muted">
-            {live ? "Smart contracts can fail. Only lock what you can afford to lose." : "Demo mode: simulated chain, no real funds."}{" "}
+            {live ? "On-chain programs can fail. Only lock what you can afford to lose." : "Demo mode: simulated chain, no real funds."}{" "}
             <a href="#/terms">Terms & risks</a>
           </span>
         </div>

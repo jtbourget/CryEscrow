@@ -2,58 +2,83 @@
 
 > Everybody cries when they get ghosted. **Lock the deal first.**
 
-Protected USDC deals for artists, developers, moderators and influencers who get hired in Telegram / X DMs.
+Protected USDC deals on **Solana** for artists, developers, moderators and influencers who get hired in Telegram / X DMs.
 
-1. The buyer creates a deal link (price, deadline, deliverables) and locks USDC in escrow.
-2. The seller accepts by posting a small CRY bond, then delivers with proof.
-3. The buyer approves the release, or payment releases automatically after the review window.
-4. If they disagree, 3 randomly drawn, staked reviewers decide. The losing side can appeal once to 5 fresh reviewers.
+1. The buyer creates a deal link (price, deadline, deliverables) and locks USDC in a vault owned by that deal.
+2. The seller accepts by locking a small CRY bond, then delivers with proof.
+3. The buyer approves the release, or it releases automatically after the review window.
+4. If they disagree, 3 reviewers drawn with **Switchboard randomness** from a staked pool vote in secret (**commit-reveal**). The losing side can appeal once to 5 fresh reviewers.
 
-The first niche is **paid influencer posts**. Software checks that the post went up on time, stays up for the agreed period, carries a paid-ad disclosure and tags the brand, so few deals need a human.
+The first niche is **paid influencer posts**. A verifier service reads the post from the platform and checks it went up on time, stays up, carries #ad and tags the brand, so few deals need a human.
+
+**Status:** code-complete and tested for a guarded launch, **not audited**. Read [docs/LAUNCH.md](docs/LAUNCH.md) before real money touches it. [docs/SECURITY.md](docs/SECURITY.md) is the audit brief.
 
 ## Repo layout
 
 | Path | What |
 |---|---|
-| `contracts/` | Hardhat project: `CryEscrow.sol` (escrow, disputes, staking), `CryToken.sol` (CRY), `mocks/MockUSDC.sol` |
-| `web/` | Vite + React app in demo mode: a simulated chain in `localStorage` that mirrors the contract's rules |
+| `solana/programs/cry_escrow/` | Anchor 0.31 program: escrow, per-deal vaults, Switchboard juror draw, commit-reveal voting, staking, claims |
+| `solana/tests/` | Program tests in LiteSVM (real binary, clock control, fabricated Switchboard accounts) |
+| `solana/scripts/` | `setup.js` (deploy + init on localnet/devnet), `faucet.js` (test tokens), `keeper.js` (draws, releases, payouts) |
+| `web/` | Vite + React. **Demo mode** (simulated, `#/`) and **live mode** (Solana wallet + program, `#/app`) |
+| `verifier/` | Node service: watches deliveries, checks posts via X / YouTube APIs, serves ed25519-signed reports |
+| `docs/` | Security model / audit brief, launch checklist |
 
-## Run it
+The EVM (Base) version lives in git history (commit `a034a7a`).
+
+## Toolchain
+
+Solana CLI 4.x, Anchor CLI 0.31.1, Rust, Node 20+. On Windows, use WSL for `anchor idl build`, the program tests (LiteSVM has no Windows build) and the local validator. `npm run build` works on Windows too.
+
+The program builds as **SBPF v3**. Mainnet and devnet no longer accept v0–v2 deployments (SIMD-0500 is active on both).
+
+## Run everything locally
 
 ```bash
-# contracts
-cd contracts
-npm install
-npm test            # 15 tests: happy path, ghosting, disputes, appeals, staking
-npm run deploy      # deploys mock USDC + CRY + escrow to the in-process Hardhat network
+# 1. validator (WSL / Linux / macOS)
+cd solana && npm install && npm run validator
 
-# web app
-cd ../web
-npm install
-npm run dev         # open http://localhost:5173/?demo to start with sample deals
+# 2. build, deploy, initialize, seed 5 reviewers (new terminal)
+cd solana && npm run build && npm run idl && npm run setup:localnet
+npm run faucet -- <your wallet address> --usdc 1000 --cry 5000
+
+# 3. web app (new terminal)
+cd web && npm install
+VITE_SOLANA_CLUSTER=localnet VITE_VERIFIER_URL=http://127.0.0.1:8787 npm run dev
+#   demo: http://localhost:5173/?demo   live: http://localhost:5173/#/app
+#   point your wallet (Phantom / Solflare / Backpack) at http://127.0.0.1:8899
+
+# 4. verifier and keeper (optional, new terminals)
+cd verifier && npm install && CLUSTER=localnet VERIFIER_KEYPAIR=<keypair.json> npm start
+cd solana && npm run keeper -- --cluster localnet
 ```
 
-In the web app, use the black demo bar to switch between **Buyer**, **Seller** and **Reviewer**, and to skip time ahead (+12h / +3 days) to see auto-release, ghost refunds and vote deadlines.
+There are no Switchboard oracles on a local validator, so disputes there can't draw a panel. They resolve without one after `max_draw_delay`. Use devnet to try the whole dispute flow.
 
-## Contract rules (defaults)
+Keys for local work live in `solana/.keys/` (gitignored). The scripts never read or change your global Solana CLI config.
+
+## Tests
+
+| Command | What it covers |
+|---|---|
+| `cd solana && npm test` (WSL) | 20 tests on the real program binary: lifecycle, open links, terms hash, fee snapshot, staker discount, pause/guardian, admin handover, upgrade-authority-only init, claims can't be redirected, Switchboard checks (stale, foreign, swapped, re-committed, reused accounts), keeper-first draws with public fallback and a commit cap, join-after-dispute exclusion, commit-reveal, slashing and burning, appeals, stalled disputes, staking cooldowns, pool compaction, vault solvency after every step, compute-unit ceilings |
+| `cargo test -p cry-escrow --lib` (WSL) | Switchboard account layout and discriminator |
+| `cd web && npm run test:e2e` | Live client end to end against a local validator with a stub Wallet Standard wallet (needs steps 1–2) |
+| `cd verifier && npm test` | URL parsing, X API reads, check logic, report signatures |
+
+## Program rules (defaults, admin-adjustable within hard limits, never for live deals)
 
 | Rule | Value |
 |---|---|
-| Protocol fee on completed deals | 2% (1% if buyer or seller stakes ≥ 1,000 CRY) |
-| Seller ghosts (no delivery by deadline) | Buyer refunded in full + 50% of the seller's CRY bond |
-| Buyer silent after delivery | Anyone can release to seller once the review window ends |
-| Dispute fee / appeal fee | 25 / 50 USDC, paid to reviewers who vote with the majority |
-| Reviewer minimum stake | 5,000 CRY |
-| Juror slash (minority vote or no vote) | 500 CRY, shared among majority jurors |
-| Vote period / appeal window | 3 days / 2 days |
-| Tie | 50/50 split |
+| Fee on completed deals | 2% (1% if buyer or seller stakes ≥ the discount threshold), capped at 5% in code |
+| Seller ghosts | Buyer refunded + 50% of the seller's bond |
+| Buyer silent after delivery | Anyone can release once the review window ends (1–30 days) |
+| Dispute / appeal fee | Paid to reviewers who vote with the majority |
+| Voting | Sealed commit, then reveal, then an appeal window (each 12h–14d) |
+| Reviewer slash | Up to 20% of the minimum stake for minority or missing votes; burned if nobody voted with the majority |
+| Panel draw | Keeper commits Switchboard randomness; anyone can after 6× the redraw delay; at most 5 commits per round |
+| No panel within `max_draw_delay` | Resolves without reviewers (50/50 split on round 1, first ruling stands on appeal, fee refunded) |
+| Payouts | Credited at settlement, then claimed per party, so one frozen USDC account can't block the other side |
+| Rent | The buyer pays the deal's account deposit (~0.02 SOL) and gets it back when the paid-out deal is closed |
 
 Payments always settle in USDC. CRY is only used for bonds, reviewer stakes and fee discounts.
-
-## Before real money: not done yet
-
-- **Legal**: holding other people's money may trigger money-transmission rules. Get legal advice first.
-- **Audit**: the contract is unaudited.
-- **Randomness**: juror draw uses `block.prevrandao`; switch to a VRF (e.g. Chainlink VRF) before mainnet.
-- **Verification oracle**: post checks run in the browser in the demo. In production they should run off-chain against platform APIs, with a liveness monitor, and post signed attestations.
-- **Wallet integration**: the web app does not talk to the contract yet. Next step: wagmi/viem + a testnet deployment (Base Sepolia).
