@@ -98,13 +98,9 @@ export default function Live({ path }) {
       <section>
         <div className="wrap">
           <div className="card">
-            <h2>Live mode isn't deployed yet</h2>
-            <p>
-              No program is configured for {CLUSTER_NAME}. Run <code className="mono">npm run setup:devnet</code> in{" "}
-              <code className="mono">solana/</code> (it writes <code className="mono">web/src/chain/deployments.json</code>). See{" "}
-              <b>docs/LAUNCH.md</b>.
-            </p>
-            <a className="btn" href="#/">Back to the demo</a>
+            <h2>Opening soon</h2>
+            <p>Cry Escrow isn't open on {CLUSTER_NAME} yet. Check back soon.</p>
+            <a className="btn" href="#/">Back home</a>
           </div>
         </div>
       </section>
@@ -118,7 +114,7 @@ export default function Live({ path }) {
           <div className="card">
             <h2>Not open yet</h2>
             <p>Live deals on Solana open once the Terms of Service are published.</p>
-            <a className="btn" href="#/">Try the demo</a>
+            <a className="btn" href="#/">Back home</a>
           </div>
         </div>
       </section>
@@ -158,7 +154,6 @@ export default function Live({ path }) {
           {acct && acct.sol < 0.02 && <b>Add a little SOL for fees and deposits</b>}
           <span className="spacer" />
           {params?.paused && <b>New deals paused</b>}
-          <a className="chip" href="#/">Exit to demo</a>
         </div>
       </div>
       {page}

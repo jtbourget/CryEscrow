@@ -47,7 +47,7 @@ function Revenue() {
       </div>
       <div className="row" style={{ alignItems: "baseline", gap: 10 }}>
         <span className="stat">{money(fees)}</span>
-        <span className="muted">/ month before costs · {disputeCount} disputes pay reviewers {money(disputeCount * 25)}</span>
+        <span className="muted">/ month before costs · {disputeCount} disputes pay reviewers {money(disputeCount * 15)}</span>
       </div>
     </div>
   );
@@ -67,8 +67,8 @@ export default function Landing() {
               influencers who get hired in the DMs.
             </p>
             <div className="row">
-              <a className="btn" href="#/new">Create a deal link</a>
-              <a className="btn ghost" href="#/deals">See my deals</a>
+              <a className="btn" href="#/app/new">Create a deal link</a>
+              <a className="btn ghost" href="#/app">See my deals</a>
             </div>
           </div>
           <div className="card hero-card" aria-label="Example deal">
@@ -163,7 +163,7 @@ export default function Landing() {
           <div>
             <h2>Money from work, not trading</h2>
             <p>
-              About 2% per completed deal. Opening a dispute costs 25 USDC, which pays the reviewers who settle it. 1,000 deals a month averaging $500 is $10,000 a
+              About 2% per completed deal. Opening a dispute costs 15 USDC, which pays the reviewers who settle it. 1,000 deals a month averaging $500 is $10,000 a
               month before costs.
             </p>
           </div>
