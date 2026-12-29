@@ -48,6 +48,17 @@ p { margin: 0 0 12px; }
 .nav a { text-decoration: none; font-weight: 700; padding: 8px 14px; border-radius: 999px; }
 .nav a:hover { background: var(--blue-pale); }
 .nav a.on { background: var(--ink); color: var(--blue); }
+.brand { white-space: nowrap; }
+
+/* Phones: logo row on top, nav as a full-width row of equal pills underneath. */
+@media (max-width: 640px) {
+  .wrap { padding: 0 16px; }
+  .topbar .wrap { height: auto; flex-wrap: wrap; gap: 8px; padding-top: 10px; padding-bottom: 10px; }
+  .brand { font-size: 24px; gap: 8px; }
+  .brand svg { width: 24px; height: 30px; }
+  .nav { margin-left: 0; width: 100%; flex-wrap: nowrap; gap: 6px; }
+  .nav a { flex: 1; text-align: center; white-space: nowrap; padding: 7px 6px; font-size: 15px; border: 2px solid var(--ink); }
+}
 
 /* ---------- demo bar ---------- */
 .demobar { background: var(--ink); color: var(--paper); font-size: 14px; }
