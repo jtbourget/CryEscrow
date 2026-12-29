@@ -12,5 +12,12 @@
     "cryMint": "94tqwwuwhywZsgMKDE11o3HTUVSwBH1NMHhhwNkjmY5h",
     "pool": "BqVbf2FLSgEgsFd4891D36dX9TdDnCoV88YhJKqeq8Jc",
     "keeper": "6wP9jCfDWQZDJf6TTZ6jQSHj3yhwcbYL5GV5CdRqsa6U"
+  },
+  "mainnet-beta": {
+    "programId": "DA3kDcNqsuDaTBFL7QEhsALvK9hRaTnhHFN7RzCr7Ko1",
+    "usdcMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "cryMint": "7WmUWY7yGo1QkWKPUtJNajdMG3AE9fraLpFWh4MoLjBF",
+    "pool": "3PpWWFHEb9DXBV5Gxn4bx3QWeujt6EcRQBZ3YGiBsNbA",
+    "keeper": "8ZrrrAPNVPXGWXJTUnsBm8VkLXwywKbsoY6193Atw1ta"
   }
 }
