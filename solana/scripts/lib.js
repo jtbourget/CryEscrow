@@ -9,7 +9,10 @@ import { Connection, Keypair, PublicKey, SYSVAR_CLOCK_PUBKEY } from "@solana/web
 export const { AnchorProvider, BN, Program, Wallet } = anchor;
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const rel = (...p) => path.join(ROOT, ...p);
-export const idl = JSON.parse(readFileSync(rel("target/idl/cry_escrow.json"), "utf8"));
+// target/ only exists where the program was built; servers use the copy committed for the web app.
+const IDL_FILE = [rel("target/idl/cry_escrow.json"), rel("../web/src/chain/idl.json")].find((p) => existsSync(p));
+if (!IDL_FILE) throw new Error("No IDL: run `npm run idl`, or keep web/src/chain/idl.json in the checkout");
+export const idl = JSON.parse(readFileSync(IDL_FILE, "utf8"));
 
 export const RPC = {
   localnet: "http://127.0.0.1:8899",
