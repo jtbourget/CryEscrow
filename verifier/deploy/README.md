@@ -81,15 +81,51 @@ In Cloudflare Pages → the site → Settings → Environment variables (Product
 If the site also answers on `www.cryescrow.com`, add a redirect from `www` to
 `cryescrow.com`. The verifier allows only one origin (`ALLOWED_ORIGIN`).
 
+## 7. Run the keeper
+
+The keeper releases expired deals, refunds no-shows, and runs dispute draws, tallies and
+payouts. It signs as `8ZrrrAPNVPXGWXJTUnsBm8VkLXwywKbsoY6193Atw1ta`; keep about 0.5 SOL there
+for fees. It needs `solana/deployments/mainnet-beta.json`, which exists only after the
+program is initialized and that commit is pulled.
+
+As `cry`:
+
+```sh
+cd ~/CryEscrow && git pull
+cd solana && npm ci --omit=dev
+mkdir -p .keys && chmod 700 .keys
+cp ../verifier/deploy/keeper.env.example .env
+nano .env        # set RPC_URL to the server's Helius key
+```
+
+From PowerShell on Windows, copy the keeper keypair (the file for `8Zrr…`):
+
+```powershell
+scp PATH\TO\keeper.json root@SERVER_IP:/home/cry/CryEscrow/solana/.keys/keeper.json
+```
+
+Then as root:
+
+```sh
+chown cry:cry /home/cry/CryEscrow/solana/.keys/keeper.json
+chmod 600 /home/cry/CryEscrow/solana/.keys/keeper.json
+cp /home/cry/CryEscrow/verifier/deploy/cry-keeper.service /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now cry-keeper
+journalctl -u cry-keeper -f      # first line: "keeper 8Zrrr… on mainnet-beta"
+```
+
 ## Updating
 
 ```sh
-su - cry -c "cd CryEscrow && git pull && cd verifier && npm ci --omit=dev"
-systemctl restart cry-verifier
+su - cry -c "cd CryEscrow && git pull && cd verifier && npm ci --omit=dev && cd ../solana && npm ci --omit=dev"
+systemctl restart cry-verifier cry-keeper
 ```
 
 ## Backups
 
 - `verifier/.keys/verifier-mainnet.json`: keep an offline copy. If it's lost, a new key
   means a new `VITE_VERIFIER_PUBKEY` and old reports no longer verify in the app.
+- `solana/.keys/keeper.json`: keep an offline copy too. If it's lost, the multisig must
+  set a new keeper key.
 - `verifier/data/`: holds the signed reports. Back it up regularly, e.g. with your host's snapshots.

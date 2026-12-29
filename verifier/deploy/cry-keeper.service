@@ -1,0 +1,24 @@
+# systemd unit for the Cry Escrow keeper (moves deals along: auto-release, refunds,
+# dispute draws, tallies, payouts). Runs on the same server as the verifier.
+# Install: sudo cp deploy/cry-keeper.service /etc/systemd/system/ && sudo systemctl enable --now cry-keeper
+[Unit]
+Description=Cry Escrow keeper
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=cry
+WorkingDirectory=/home/cry/CryEscrow/solana
+# RPC_URL, KEEPER_KEYPAIR and optional PRIORITY_FEE / KEEPER_INTERVAL_MS (see keeper.env.example)
+EnvironmentFile=/home/cry/CryEscrow/solana/.env
+ExecStart=/usr/bin/node scripts/keeper.js --cluster mainnet-beta
+Restart=always
+RestartSec=10
+# Hardening: the keeper only reads files, it never writes any.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
