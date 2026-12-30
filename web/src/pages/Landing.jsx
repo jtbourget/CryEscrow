@@ -11,14 +11,39 @@ const STEPS = [
 const TOKEN = [
   ["Seller bond", "Sellers stake CRY to show they're serious. Ghost the deal and half of it goes to the buyer."],
   ["Reviewer stake", "Reviewers stake to get drawn onto panels, earn dispute fees for honest votes, and get slashed for outlier or missing votes."],
-  ["Lower fees", "Stake 1,000 CRY and your deals cost 1% instead of 2%."],
+  ["Lower fees", "Stake 25,000 CRY and your deals cost 1% instead of 2%."],
 ];
 
-const RISKS = [
-  ["Legal", "Holding other people's money can trigger money-transmission rules. Get legal advice before real funds touch this."],
-  ["Security", "The escrow program needs a professional audit before it holds real money. Reviewers are drawn with Switchboard randomness."],
-  ["Bad rulings", "Reviewers could collude. Panels are drawn at random, non-parties only, and appeals go to 5 fresh reviewers."],
-  ["Competition", "Crypto escrow isn't new. The edge: one niche (paid posts) and a deal link that takes under a minute."],
+const FAQ = [
+  ["What is Cry Escrow?",
+    "A way to get paid safely for work agreed in the DMs. The buyer locks USDC before any work starts, and the seller gets it once the work is delivered. Nobody has to trust the other side to pay or to deliver."],
+  ["Who holds the money during a deal?",
+    <>The Cry Escrow program on Solana holds it, in an account that only the deal's rules can pay out. We can't move it. The code can be upgraded, but only by our 2-of-3 multisig and only after a public 24-hour wait. Details are on the <a href="/legal/governance.html">governance page</a>.</>],
+  ["What does it cost?",
+    "2% of the payment, taken from the seller's payout when the deal completes. It's 1% if the buyer or the seller has 25,000 CRY or more staked. You also pay Solana network fees, plus a small SOL deposit for the deal's accounts that you get back when the deal is closed. Opening a dispute costs 15 USDC and an appeal costs 40 USDC. That money pays the reviewers, so you don't get it back even if you win."],
+  ["What do I need?",
+    "A Solana wallet (Phantom, Solflare or Backpack), USDC for the payment and a little SOL for fees. If the deal has a bond, the seller also needs that much CRY."],
+  ["How big can a deal be?", "From 10 to 5,000 USDC."],
+  ["What if the seller never delivers?",
+    "If the deadline passes with no delivery, the buyer gets a full refund plus half of the seller's CRY bond."],
+  ["What if the buyer disappears after I deliver?",
+    "You get paid anyway. When the review window ends (the buyer picks 1 to 30 days), the payment releases to you automatically."],
+  ["Can the buyer cancel?",
+    "Only before the seller accepts. The buyer then gets a full refund. Once the seller accepts, the deal can only end through delivery, the deadline or a dispute."],
+  ["What's the CRY bond?",
+    "The buyer chooses an amount of CRY that the seller locks when accepting. It shows the seller is serious. The seller gets it back when the deal ends, unless they don't deliver or lose a dispute. Then half of it goes to the buyer."],
+  ["When can I open a dispute?",
+    "After the seller marks the work as delivered and before the review window ends. Either side can open one. Before delivery the deadline rule covers you, and after release the deal is final."],
+  ["Who decides disputes?",
+    "Three reviewers drawn at random from a pool of people who staked CRY. The draw uses Switchboard randomness, and neither party can be drawn. They vote for the seller, the buyer or a 50/50 split. The losing side can appeal once, to five different reviewers. If a panel can't be drawn within 3 days, the deal splits 50/50 and the fee is refunded."],
+  ["How long does a dispute take?",
+    "Reviewers are usually drawn within minutes. They have up to 1 day to cast sealed votes and 1 day to reveal them. After that, the losing side has 2 days to appeal. Most disputes finish within about 4 days."],
+  ["How are posts checked?",
+    "For X and YouTube posts, our verifier can sign a report showing the post is up and what it contains. The report goes on the deal page, so reviewers can see it if there's a dispute. For other links, reviewers check them by hand."],
+  ["How do I become a reviewer?",
+    "Stake at least 10,000 CRY on the Review page and join the pool. You can be drawn one day later. Reviewers who vote with the majority share the dispute fee and the CRY taken from reviewers who voted against it or didn't vote (1,000 CRY each). It's paid work for deciding cases, not passive income."],
+  ["Has it been audited?",
+    "The code is public, and OtterSec has verified that the deployed program matches it. It hasn't had an independent security audit yet. Only lock what you can afford to lose."],
 ];
 
 function Revenue() {
@@ -171,15 +196,15 @@ export default function Landing() {
         </div>
       </section>
 
-      <section>
+      <section id="faq">
         <div className="wrap">
-          <h2>What could go wrong</h2>
-          <div className="grid g4">
-            {RISKS.map(([t, d]) => (
-              <div className="card blue" key={t}>
-                <h3>{t}</h3>
-                <p className="muted small">{d}</p>
-              </div>
+          <h2>Questions</h2>
+          <div className="faq">
+            {FAQ.map(([q, a]) => (
+              <details key={q}>
+                <summary>{q}</summary>
+                <p>{a}</p>
+              </details>
             ))}
           </div>
         </div>
