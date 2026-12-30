@@ -218,6 +218,7 @@ export async function getParams() {
     bondSlashBps: c.bondSlashBps,
     maxDrawDelay: Number(c.maxDrawDelay) * 1000,
     redrawDelay: Number(c.redrawDelay) * 1000,
+    joinDelay: Number(c.joinDelay) * 1000,
     paused: c.paused,
     keeper: c.keeper.toBase58(),
     treasury: c.treasury.toBase58(),
@@ -225,6 +226,27 @@ export async function getParams() {
 }
 
 const ROUND_JURORS_OFFSET = 8 + 32 + 1 + 32 + 8 + 32 + 8 + 8 + 1 + 4;
+
+// Pool (zero-copy): disc 8, len u32, pad u32, then entries of { reviewer 32, active_from i64 }.
+// Returns when `owner` becomes drawable (ms), or null if they have no active entry.
+const POOL_INACTIVE = 2n ** 63n - 1n;
+async function poolActiveFrom(owner) {
+  const info = await conn.getAccountInfo(new PublicKey(DEPLOYMENT.pool));
+  if (!info) return null;
+  const d = info.data;
+  const v = new DataView(d.buffer, d.byteOffset, d.byteLength);
+  const me = owner.toBytes();
+  const len = v.getUint32(8, true);
+  for (let i = 0; i < len; i++) {
+    const o = 16 + i * 40;
+    let match = true;
+    for (let k = 0; k < 32 && match; k++) match = d[o + k] === me[k];
+    if (!match) continue;
+    const t = v.getBigInt64(o + 32, true);
+    if (t !== POOL_INACTIVE) return Number(t) * 1000;
+  }
+  return null;
+}
 
 export async function getAccount(addr) {
   const owner = pk(addr);
@@ -244,6 +266,7 @@ export async function getAccount(addr) {
     .sort((a, b) => b.createdAt - a.createdAt);
   const cases = [...new Set(juror.flat().map((x) => x.account.deal.toBase58()))];
   const staked = stake ? fmtCry(stake.amount) : 0;
+  const drawableFrom = stake?.inPool ? await poolActiveFrom(owner) : null;
   return {
     usdc: fmtUsdc(usdc),
     cry: fmtCry(cry),
@@ -252,6 +275,7 @@ export async function getAccount(addr) {
     unlockAt: stake ? Number(stake.unlockAt) * 1000 : 0,
     activeCases: stake?.activeCases ?? 0,
     reviewer: !!stake?.inPool,
+    drawableFrom,
     feeBps: staked >= params.discountThreshold ? params.stakerFeeBps : params.feeBps,
     deals,
     cases,

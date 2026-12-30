@@ -6,7 +6,7 @@ import { connect, disconnect, subscribeWallet, walletState } from "../chain/wall
 import { VERIFIER_PUBKEY, verifyReport } from "../chain/report.js";
 import { DealForm } from "../pages/NewDeal.jsx";
 import { Timeline } from "../pages/DealPage.jsx";
-import { Badge, go, rel, usd, useToast, when } from "../ui.jsx";
+import { Badge, dur, go, rel, usd, useToast, when } from "../ui.jsx";
 
 // ------------------------------------------------------------------ hooks
 
@@ -662,6 +662,15 @@ function LiveReview({ data }) {
   const [amt, setAmt] = useState("");
   if (!acct || !params) return <section><div className="wrap"><NeedWallet /></div></section>;
   const locked = Date.now() < acct.unlockAt;
+  const waitLabel = dur(params.joinDelay);
+  const waiting = acct.reviewer && acct.drawableFrom && acct.drawableFrom > Date.now();
+  const status = acct.reviewer
+    ? waiting
+      ? { badge: "Waiting", text: <>You're in the pool. New reviewers wait {waitLabel} before they can be drawn: you're eligible from <b>{when(acct.drawableFrom)}</b>.</> }
+      : { badge: "Reviewer", text: <>You're an active reviewer. When you're drawn for a dispute, it shows up under <b>Your cases</b> and you'll have a deadline to vote.</> }
+    : acct.staked >= params.minReviewerStake
+      ? { badge: "Next step", text: <>You've staked enough. Click <b>Join reviewer pool</b>. You can be drawn {waitLabel} after joining.</> }
+      : { badge: "Not a reviewer", text: <>Stake at least {params.minReviewerStake.toLocaleString()} CRY, then join the pool. Staked CRY leaves your wallet and shows here instead.</> };
 
   return (
     <section>
@@ -670,9 +679,13 @@ function LiveReview({ data }) {
         <div className="grid g2" style={{ alignItems: "start" }}>
           <div className="card">
             <h3>Your stake</h3>
+            <div className={`reviewer-status ${status.badge === "Reviewer" ? "on" : ""}`}>
+              <span className="badge">{status.badge}</span>
+              <p>{status.text}</p>
+            </div>
             <dl className="kv">
               <dt>Staked</dt><dd>{acct.staked.toLocaleString()} CRY</dd>
-              <dt>Reviewer</dt><dd>{acct.reviewer ? "In the pool" : "Not in the pool"}</dd>
+              <dt>Reviewer</dt><dd>{!acct.reviewer ? "Not in the pool" : waiting ? `Drawable from ${when(acct.drawableFrom)}` : "Active"}</dd>
               <dt>Open cases</dt><dd>{acct.activeCases}</dd>
               <dt>Unlocks</dt><dd>{acct.unlockAt ? when(acct.unlockAt) : "—"}</dd>
               <dt>Your deal fee</dt><dd>{acct.feeBps / 100}%</dd>
@@ -689,7 +702,7 @@ function LiveReview({ data }) {
             </div>
             <div className="row" style={{ marginTop: 12 }}>
               {!acct.reviewer ? (
-                <button className="btn" disabled={acct.staked < params.minReviewerStake || !!busy} onClick={() => run((s) => C.joinReviewers(s), "You're in the reviewer pool.")}>
+                <button className="btn" disabled={acct.staked < params.minReviewerStake || !!busy} onClick={() => run((s) => C.joinReviewers(s), `You're in the reviewer pool. You can be drawn in ${waitLabel}.`)}>
                   Join reviewer pool
                 </button>
               ) : (

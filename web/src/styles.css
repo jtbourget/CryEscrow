@@ -141,6 +141,11 @@ input:focus, textarea:focus, select:focus { outline: 3px solid var(--blue); outl
 .badge.Released, .badge.Split { background: var(--ink); color: var(--blue); }
 .badge.Refunded, .badge.Cancelled { background: #e4e4e4; }
 
+.reviewer-status { display: flex; gap: 12px; align-items: flex-start; background: var(--blue-pale); border: 2px solid var(--ink); border-radius: 14px; padding: 12px 14px; margin: 6px 0 14px; }
+.reviewer-status p { margin: 0; font-size: 15px; }
+.reviewer-status .badge { flex: none; background: var(--warn); }
+.reviewer-status.on .badge { background: var(--ink); color: var(--blue); }
+
 .timeline { display: flex; gap: 0; margin: 18px 0 6px; }
 .timeline div { flex: 1; text-align: center; font-size: 13px; font-weight: 700; position: relative; padding-top: 26px; }
 .timeline div::before {

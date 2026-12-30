@@ -57,6 +57,14 @@ export function rel(ms) {
   return ms >= 0 ? `in ${s}` : `${s} ago`;
 }
 
+/** A length of time in words: "1 day", "2 days", "12 hours", "30 minutes". */
+export function dur(ms) {
+  const plural = (n, u) => `${n} ${u}${n === 1 ? "" : "s"}`;
+  if (ms >= 86400000 && ms % 86400000 === 0) return plural(ms / 86400000, "day");
+  if (ms >= 3600000) return plural(Math.round(ms / 3600000), "hour");
+  return plural(Math.max(1, Math.round(ms / 60000)), "minute");
+}
+
 export const when = (t) =>
   new Date(t).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
