@@ -1,0 +1,192 @@
+{
+  "character": "Grandpa",
+  "canvas": {
+    "width": 1024,
+    "height": 1024
+  },
+  "layer_order": [
+    {
+      "category": "backgrounds",
+      "folder": "01_backgrounds",
+      "choices": [
+        {
+          "name": "Black",
+          "file": "01_backgrounds/Black.png"
+        },
+        {
+          "name": "Blue",
+          "file": "01_backgrounds/Blue.png"
+        },
+        {
+          "name": "Galaxy",
+          "file": "01_backgrounds/Galaxy.png"
+        },
+        {
+          "name": "Purple",
+          "file": "01_backgrounds/Purple.png"
+        },
+        {
+          "name": "Red",
+          "file": "01_backgrounds/Red.png"
+        },
+        {
+          "name": "Sunset",
+          "file": "01_backgrounds/Sunset.png"
+        }
+      ]
+    },
+    {
+      "category": "base",
+      "folder": "02_base",
+      "choices": [
+        {
+          "name": "Grandpa Base",
+          "file": "02_base/Grandpa Base.png"
+        }
+      ]
+    },
+    {
+      "category": "eyes",
+      "folder": "03_eyes",
+      "choices": [
+        {
+          "name": "Crying",
+          "file": "03_eyes/Crying.png"
+        },
+        {
+          "name": "Diamond",
+          "file": "03_eyes/Diamond.png"
+        },
+        {
+          "name": "Glowing",
+          "file": "03_eyes/Glowing.png"
+        },
+        {
+          "name": "Hearts",
+          "file": "03_eyes/Hearts.png"
+        },
+        {
+          "name": "Sleepy",
+          "file": "03_eyes/Sleepy.png"
+        },
+        {
+          "name": "Watery",
+          "file": "03_eyes/Watery.png"
+        }
+      ]
+    },
+    {
+      "category": "mouth",
+      "folder": "04_mouth",
+      "choices": [
+        {
+          "name": "Open Cry",
+          "file": "04_mouth/Open Cry.png"
+        },
+        {
+          "name": "Sad",
+          "file": "04_mouth/Sad.png"
+        },
+        {
+          "name": "Tiny Pout",
+          "file": "04_mouth/Tiny Pout.png"
+        },
+        {
+          "name": "Trembling",
+          "file": "04_mouth/Trembling.png"
+        }
+      ]
+    },
+    {
+      "category": "tears",
+      "folder": "05_tears",
+      "choices": [
+        {
+          "name": "Golden",
+          "file": "05_tears/Golden.png"
+        },
+        {
+          "name": "Heavy",
+          "file": "05_tears/Heavy.png"
+        },
+        {
+          "name": "None",
+          "file": "05_tears/None.png"
+        },
+        {
+          "name": "Normal",
+          "file": "05_tears/Normal.png"
+        },
+        {
+          "name": "Streaming",
+          "file": "05_tears/Streaming.png"
+        }
+      ]
+    },
+    {
+      "category": "headwear",
+      "folder": "06_headwear",
+      "choices": [
+        {
+          "name": "Backward Cap",
+          "file": "06_headwear/Backward Cap.png"
+        },
+        {
+          "name": "Beanie",
+          "file": "06_headwear/Beanie.png"
+        },
+        {
+          "name": "Bucket Hat",
+          "file": "06_headwear/Bucket Hat.png"
+        },
+        {
+          "name": "Flat Cap",
+          "file": "06_headwear/Flat Cap.png"
+        },
+        {
+          "name": "Gold Crown",
+          "file": "06_headwear/Gold Crown.png"
+        },
+        {
+          "name": "Gold Halo",
+          "file": "06_headwear/Gold Halo.png"
+        },
+        {
+          "name": "Headphones",
+          "file": "06_headwear/Headphones.png"
+        },
+        {
+          "name": "None",
+          "file": "06_headwear/None.png"
+        }
+      ]
+    },
+    {
+      "category": "accessories",
+      "folder": "07_accessories",
+      "choices": [
+        {
+          "name": "Black Sunglasses",
+          "file": "07_accessories/Black Sunglasses.png"
+        },
+        {
+          "name": "Gold Chain",
+          "file": "07_accessories/Gold Chain.png"
+        },
+        {
+          "name": "Gold Glasses",
+          "file": "07_accessories/Gold Glasses.png"
+        },
+        {
+          "name": "Gold Hoops",
+          "file": "07_accessories/Gold Hoops.png"
+        },
+        {
+          "name": "None",
+          "file": "07_accessories/None.png"
+        }
+      ]
+    }
+  ],
+  "notice": "Stack full-size layers in order. Keep this character’s feature layers with its own base."
+}

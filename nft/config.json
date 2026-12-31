@@ -1,0 +1,91 @@
+{
+  "_comment": "Everybody Cries collection. Weights are relative within a trait (higher = more common; missing = 10, 0 = never used). 'rules' drop combinations the art says clash. Change and rerun: npm run generate",
+  "name": "Everybody Cries",
+  "symbol": "CRIES",
+  "description": "Everybody cries when they get ghosted. Holders pay 0% protocol fees on Cry Escrow deals.",
+  "externalUrl": "https://cryescrow.com",
+  "seed": "everybody-cries-v1",
+  "royaltyBps": 500,
+  "supply": {
+    "Blue Baby": 446,
+    "Older Brother": 296,
+    "Baby Sister": 296,
+    "Mom": 296,
+    "Dad": 296,
+    "Grandma": 296,
+    "Grandpa": 296
+  },
+  "weights": {
+    "backgrounds": {
+      "Blue": 30,
+      "Purple": 20,
+      "Red": 20,
+      "Black": 15,
+      "Sunset": 10,
+      "Galaxy": 5
+    },
+    "eyes": {
+      "Crying": 30,
+      "Watery": 25,
+      "Sleepy": 20,
+      "Hearts": 12,
+      "Glowing": 8,
+      "Diamond": 5
+    },
+    "mouth": {
+      "Open Cry": 25,
+      "Sad": 25,
+      "Trembling": 20,
+      "Tiny Pout": 20,
+      "Pink Pacifier": 8,
+      "Orange Pacifier": 8
+    },
+    "tears": {
+      "Normal": 35,
+      "Streaming": 25,
+      "Heavy": 20,
+      "None": 15,
+      "Golden": 5
+    },
+    "headwear": {
+      "None": 25,
+      "Beanie": 0,
+      "Bucket Hat": 0,
+      "Backward Cap": 0,
+      "Flat Cap": 0,
+      "Headphones": 0,
+      "Pink Bow": 0,
+      "Blue Tuft": 10,
+      "Curly Hair": 10,
+      "Spiky Hair": 10,
+      "Silver Hair": 6,
+      "Gold Halo": 4,
+      "Gold Crown": 0
+    },
+    "accessories": {
+      "None": 45,
+      "Gold Hoops": 15,
+      "Black Sunglasses": 15,
+      "Gold Glasses": 10,
+      "Gold Chain": 15
+    }
+  },
+  "rules": [
+    {
+      "_why": "Glasses cover the eyes, which would hide a rare eye trait",
+      "if": {
+        "accessories": [
+          "Black Sunglasses",
+          "Gold Glasses"
+        ]
+      },
+      "not": {
+        "eyes": [
+          "Diamond",
+          "Glowing",
+          "Hearts"
+        ]
+      }
+    }
+  ]
+}
