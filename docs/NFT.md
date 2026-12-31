@@ -54,7 +54,7 @@ Then `node scripts/mainnet.js status` shows the new code hash.
 ```bash
 cd nft
 node mint.js deploy --cluster mainnet-beta --payer <deployer.json> \
-  --vault 4phaHCxR9x3TMP58UwFFNycCszc1HJDUyKQ2R5yGYvA7 --price <CRY> --limit 5 --start <ISO time>
+  --vault 4phaHCxR9x3TMP58UwFFNycCszc1HJDUyKQ2R5yGYvA7 --price 10000 --limit 5 --start <ISO time>
 ```
 
 That prints the plan and costs only. Add `--yes` to run it: upload to Arweave (Irys), create the collection
