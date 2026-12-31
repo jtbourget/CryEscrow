@@ -83,6 +83,37 @@ pub struct Stake {
     pub bump: u8,
 }
 
+/// Metaplex Core program; collection NFTs are Core assets owned by it.
+pub const MPL_CORE: Pubkey = anchor_lang::solana_program::pubkey!("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
+/// Core AssetV1 layout: key (1 = AssetV1) | owner (32) | update authority tag (2 = Collection) | collection (32) | ...
+pub const CORE_ASSET_V1: u8 = 1;
+pub const CORE_UA_COLLECTION: u8 = 2;
+pub const MAX_ACTIVATION_DELAY: i64 = 30 * DAY;
+
+/// Holder perks for the Everybody Cries NFT collection. Separate from Config so the live
+/// Config account keeps its size. Pubkey::default() collection = perks off.
+#[account]
+#[derive(InitSpace)]
+pub struct Perks {
+    pub collection: Pubkey,
+    pub holder_fee_bps: u16,
+    /// A registration only counts this long after it was made, so an NFT can't be borrowed
+    /// (or flash-loaned) for the moment a deal is accepted.
+    pub activation_delay: i64,
+    pub bump: u8,
+}
+
+/// One registration per asset (PDA ["holder", asset]). Registering again from a new owner
+/// overwrites it and restarts the delay, so passing one NFT around never gives two wallets the perk.
+#[account]
+#[derive(InitSpace)]
+pub struct Holder {
+    pub asset: Pubkey,
+    pub owner: Pubkey,
+    pub active_from: i64,
+    pub bump: u8,
+}
+
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
 pub enum Status {
     Open,

@@ -242,7 +242,13 @@ pub mod cry_escrow {
     }
 
     /// Seller accepts and locks the CRY bond. `terms_hash` must match what the seller read.
-    pub fn accept(ctx: Context<Accept>, terms_hash: [u8; 32]) -> Result<()> {
+    ///
+    /// NFT holder fee: remaining accounts may carry `[perks, holder, asset]` and optionally a second
+    /// `[holder, asset]`, for the buyer and/or the seller. A valid, active registration by either
+    /// party sets the deal's fee to `perks.holder_fee_bps` if that is lower. Clients that pass no
+    /// remaining accounts behave exactly as before.
+    pub fn accept<'info>(ctx: Context<'_, '_, 'info, 'info, Accept<'info>>, terms_hash: [u8; 32]) -> Result<()> {
+        let holder_fee = holder_fee_bps(ctx.remaining_accounts, &ctx.accounts.deal.buyer, &ctx.accounts.seller.key())?;
         let c = &ctx.accounts.config;
         let now = Clock::get()?.unix_timestamp;
         let seller = ctx.accounts.seller.key();
@@ -261,6 +267,9 @@ pub mod cry_escrow {
         let discounted = staked(&ctx.accounts.buyer_stake) >= c.discount_threshold
             || staked(&ctx.accounts.seller_stake) >= c.discount_threshold;
         d.fee_bps = if discounted { c.staker_fee_bps } else { c.fee_bps };
+        if let Some(bps) = holder_fee {
+            d.fee_bps = d.fee_bps.min(bps);
+        }
         d.status = Status::Active;
         if d.bond > 0 {
             d.bond_locked = true;
@@ -728,6 +737,54 @@ pub mod cry_escrow {
         Ok(())
     }
 
+    // ============================================================ NFT holder perks
+
+    /// Admin: set (or turn off, with Pubkey::default()) the holder collection and its fee.
+    /// Only affects deals accepted afterwards.
+    pub fn set_perks(ctx: Context<SetPerks>, collection: Pubkey, holder_fee_bps: u16, activation_delay: i64) -> Result<()> {
+        require!(holder_fee_bps <= MAX_FEE_BPS, EscrowError::BadParams);
+        require!((0..=MAX_ACTIVATION_DELAY).contains(&activation_delay), EscrowError::BadParams);
+        let p = &mut ctx.accounts.perks;
+        p.collection = collection;
+        p.holder_fee_bps = holder_fee_bps;
+        p.activation_delay = activation_delay;
+        p.bump = ctx.bumps.perks;
+        emit!(PerksChanged { collection, holder_fee_bps, activation_delay });
+        Ok(())
+    }
+
+    /// The asset's owner registers it for the holder fee. It counts after `activation_delay`.
+    /// The NFT stays in the owner's wallet; selling or moving it ends the perk (checked at accept).
+    pub fn register_nft(ctx: Context<RegisterNft>) -> Result<()> {
+        let now = Clock::get()?.unix_timestamp;
+        let p = &ctx.accounts.perks;
+        let owner = ctx.accounts.owner.key();
+        require!(p.collection != Pubkey::default(), EscrowError::NotAllowed);
+        let (asset_owner, collection) = core_asset(&ctx.accounts.asset).ok_or(EscrowError::BadParams)?;
+        require_keys_eq!(asset_owner, owner, EscrowError::NotAllowed);
+        require_keys_eq!(collection, p.collection, EscrowError::BadParams);
+        let h = &mut ctx.accounts.holder;
+        // same owner registering again keeps their clock; a new owner starts over
+        if h.owner != owner {
+            h.owner = owner;
+            h.active_from = now + p.activation_delay;
+        }
+        h.asset = ctx.accounts.asset.key();
+        h.bump = ctx.bumps.holder;
+        emit!(NftRegistered { asset: h.asset, owner, active_from: h.active_from });
+        Ok(())
+    }
+
+    /// Close a registration and refund its rent to the caller: the registered owner any time,
+    /// or anyone once the asset has left that owner (sold, moved or burned).
+    pub fn close_holder(ctx: Context<CloseHolder>) -> Result<()> {
+        let h = &ctx.accounts.holder;
+        let signer = ctx.accounts.signer.key();
+        let still_owned = core_asset(&ctx.accounts.asset).map(|(o, _)| o == h.owner).unwrap_or(false);
+        require!(signer == h.owner || !still_owned, EscrowError::NotAllowed);
+        Ok(())
+    }
+
     // ============================================================ staking
 
     pub fn stake(ctx: Context<StakeCtx>, amount: u64) -> Result<()> {
@@ -855,6 +912,54 @@ fn pick(pool: &Pool, len: u32, value: &[u8; 32], size: usize, as_of: i64, exclud
     out
 }
 
+/// Owner and collection of a Metaplex Core asset, or None if the account isn't a live Core
+/// asset that belongs to a collection.
+fn core_asset(ai: &AccountInfo) -> Option<(Pubkey, Pubkey)> {
+    if ai.owner != &MPL_CORE {
+        return None;
+    }
+    let data = ai.try_borrow_data().ok()?;
+    if data.len() < 66 || data[0] != CORE_ASSET_V1 || data[33] != CORE_UA_COLLECTION {
+        return None;
+    }
+    let owner = Pubkey::try_from(&data[1..33]).ok()?;
+    let collection = Pubkey::try_from(&data[34..66]).ok()?;
+    Some((owner, collection))
+}
+
+/// The holder fee if `remaining` proves the buyer or seller holds an active registered NFT.
+/// Layout: [perks, holder, asset] or [perks, holder, asset, holder, asset]. Anything that
+/// doesn't check out is ignored (normal fee), never an error, so a stale client can still accept.
+fn holder_fee_bps<'info>(remaining: &'info [AccountInfo<'info>], buyer: &Pubkey, seller: &Pubkey) -> Result<Option<u16>> {
+    if remaining.is_empty() {
+        return Ok(None);
+    }
+    let perks_ai = &remaining[0];
+    let (perks_key, _) = Pubkey::find_program_address(&[b"perks"], &crate::ID);
+    if perks_ai.key() != perks_key {
+        return Ok(None);
+    }
+    let Ok(perks) = Account::<Perks>::try_from(perks_ai) else { return Ok(None) };
+    if perks.collection == Pubkey::default() {
+        return Ok(None);
+    }
+    let now = Clock::get()?.unix_timestamp;
+    for pair in remaining[1..].chunks(2).take(2) {
+        let [holder_ai, asset_ai] = pair else { continue };
+        let (expected, _) = Pubkey::find_program_address(&[b"holder", asset_ai.key.as_ref()], &crate::ID);
+        if holder_ai.key() != expected {
+            continue;
+        }
+        let Ok(h) = Account::<Holder>::try_from(holder_ai) else { continue };
+        let Some((asset_owner, collection)) = core_asset(asset_ai) else { continue };
+        let party = h.owner == *buyer || h.owner == *seller;
+        if party && h.asset == asset_ai.key() && asset_owner == h.owner && collection == perks.collection && now >= h.active_from {
+            return Ok(Some(perks.holder_fee_bps));
+        }
+    }
+    Ok(None)
+}
+
 fn deactivate(pool: &mut Pool, who: &Pubkey) {
     for i in 0..pool.len as usize {
         if pool.entries[i].reviewer == *who && pool.entries[i].active_from != INACTIVE {
@@ -966,6 +1071,42 @@ pub struct AdminOnly<'info> {
     pub admin: Signer<'info>,
     #[account(mut, seeds = [b"config"], bump = config.bump, has_one = admin @ EscrowError::NotAllowed)]
     pub config: Box<Account<'info, Config>>,
+}
+
+#[derive(Accounts)]
+pub struct SetPerks<'info> {
+    #[account(mut)]
+    pub admin: Signer<'info>,
+    #[account(seeds = [b"config"], bump = config.bump, has_one = admin @ EscrowError::NotAllowed)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(init_if_needed, payer = admin, space = 8 + Perks::INIT_SPACE, seeds = [b"perks"], bump)]
+    pub perks: Box<Account<'info, Perks>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct RegisterNft<'info> {
+    #[account(mut)]
+    pub owner: Signer<'info>,
+    #[account(seeds = [b"perks"], bump = perks.bump)]
+    pub perks: Box<Account<'info, Perks>>,
+    /// CHECK: parsed as a Metaplex Core asset in `core_asset` (program owner, key, owner, collection)
+    pub asset: UncheckedAccount<'info>,
+    #[account(init_if_needed, payer = owner, space = 8 + Holder::INIT_SPACE,
+        seeds = [b"holder", asset.key().as_ref()], bump)]
+    pub holder: Box<Account<'info, Holder>>,
+    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct CloseHolder<'info> {
+    #[account(mut)]
+    pub signer: Signer<'info>,
+    /// CHECK: parsed as a Metaplex Core asset; must be the registered asset
+    #[account(address = holder.asset)]
+    pub asset: UncheckedAccount<'info>,
+    #[account(mut, close = signer, seeds = [b"holder", asset.key().as_ref()], bump = holder.bump)]
+    pub holder: Box<Account<'info, Holder>>,
 }
 
 #[derive(Accounts)]
@@ -1229,6 +1370,18 @@ pub struct ParamsChanged {}
 #[event]
 pub struct PausedChanged {
     pub paused: bool,
+}
+#[event]
+pub struct PerksChanged {
+    pub collection: Pubkey,
+    pub holder_fee_bps: u16,
+    pub activation_delay: i64,
+}
+#[event]
+pub struct NftRegistered {
+    pub asset: Pubkey,
+    pub owner: Pubkey,
+    pub active_from: i64,
 }
 #[event]
 pub struct DealCreated {
