@@ -1,5 +1,5 @@
 // Client for the Cry Escrow Solana program, used by the live app (and the e2e test).
-import { BN, Program } from "@coral-xyz/anchor";
+import { BN, Program, utils } from "@coral-xyz/anchor";
 import {
   ComputeBudgetProgram, Connection, PublicKey, SystemProgram, TransactionMessage, VersionedTransaction,
 } from "@solana/web3.js";
@@ -7,6 +7,7 @@ import {
   TOKEN_PROGRAM_ID, createAssociatedTokenAccountIdempotentInstruction, getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import idl from "./idl.json";
+import nftDeployments from "./nft.json";
 import { CLUSTER, CRY_DECIMALS, DEPLOYMENT, RPC_URL, USDC_DECIMALS } from "./config.js";
 import { signMessage, signTransaction, walletState } from "./wallet.js";
 
@@ -36,6 +37,8 @@ export const dealPda = (buyer, nonce) => pda(seed("deal"), pk(buyer).toBytes(), 
 export const vaultPda = (deal) => pda(seed("vault"), pk(deal).toBytes());
 export const bondPda = (deal) => pda(seed("bond"), pk(deal).toBytes());
 export const roundPda = (deal, n) => pda(seed("round"), pk(deal).toBytes(), Uint8Array.of(n));
+export const perksPda = () => pda(seed("perks"));
+export const holderPda = (asset) => pda(seed("holder"), pk(asset).toBytes());
 const usdcMint = () => new PublicKey(DEPLOYMENT.usdcMint);
 const cryMint = () => new PublicKey(DEPLOYMENT.cryMint);
 const ata = (mint, owner) => getAssociatedTokenAddressSync(mint, pk(owner), true);
@@ -267,6 +270,8 @@ export async function getAccount(addr) {
   const cases = [...new Set(juror.flat().map((x) => x.account.deal.toBase58()))];
   const staked = stake ? fmtCry(stake.amount) : 0;
   const drawableFrom = stake?.inPool ? await poolActiveFrom(owner) : null;
+  const nft = await nftStatus(owner).catch(() => null);
+  const stakerFee = staked >= params.discountThreshold ? params.stakerFeeBps : params.feeBps;
   return {
     usdc: fmtUsdc(usdc),
     cry: fmtCry(cry),
@@ -276,7 +281,8 @@ export async function getAccount(addr) {
     activeCases: stake?.activeCases ?? 0,
     reviewer: !!stake?.inPool,
     drawableFrom,
-    feeBps: staked >= params.discountThreshold ? params.stakerFeeBps : params.feeBps,
+    feeBps: nft?.active ? Math.min(stakerFee, nft.perks.holderFeeBps) : stakerFee,
+    nftHolder: !!nft?.active,
     deals,
     cases,
   };
@@ -357,12 +363,14 @@ export async function accept(deal, onStatus) {
   const hash = await sha256(new TextEncoder().encode(deal.termsRaw));
   const sellerCry = ata(cryMint(), seller);
   const [buyerStake, sellerStake] = await existing(stakePda(deal.buyer), stakePda(seller));
+  // Everybody Cries holders (buyer or seller) get the holder fee: prove it with the registered NFT.
+  const proof = await holderProof([pk(deal.buyer), seller]);
   const ixs = [
     createAssociatedTokenAccountIdempotentInstruction(seller, sellerCry, seller, cryMint()),
     await program.methods.accept([...hash]).accountsStrict({
       seller, config: configPda(), deal: pk(deal.id), bondVault: bondPda(deal.id), sellerCry,
       buyerStake, sellerStake, tokenProgram: TOKEN_PROGRAM_ID,
-    }).instruction(),
+    }).remainingAccounts(proof).instruction(),
   ];
   return send(ixs, onStatus, "Accept & lock bond");
 }
@@ -538,4 +546,78 @@ export async function revealVote(id, n, onStatus, fallbackRuling) {
     juror, deal: pk(id), round: roundPda(id, n),
   }).instruction();
   return send([ix], onStatus, "Reveal vote");
+}
+
+// ------------------------------------------------------------------ Everybody Cries NFT perks
+
+export const NFT = nftDeployments[CLUSTER] || null;
+const MPL_CORE = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
+
+/** The holder perk, or null when it's off. */
+export async function getPerks() {
+  const p = await program.account.perks.fetchNullable(perksPda());
+  if (!p || p.collection.equals(PublicKey.default)) return null;
+  return { collection: p.collection, holderFeeBps: p.holderFeeBps, activationDelay: Number(p.activationDelay) * 1000 };
+}
+
+function readString(data, at) {
+  const len = new DataView(data.buffer, data.byteOffset + at, 4).getUint32(0, true);
+  return [new TextDecoder().decode(data.subarray(at + 4, at + 4 + len)), at + 4 + len];
+}
+
+/**
+ * Core assets of `collection` owned by `owner`. AssetV1 starts with key (1) | owner | UA::Collection (2) | collection,
+ * so one 66-byte memcmp finds exactly those.
+ */
+export async function nftsOf(owner, collection) {
+  const prefix = Uint8Array.from([1, ...pk(owner).toBytes(), 2, ...pk(collection).toBytes()]);
+  const accounts = await conn.getProgramAccounts(MPL_CORE, {
+    filters: [{ memcmp: { offset: 0, bytes: utils.bytes.bs58.encode(prefix) } }],
+  });
+  return accounts
+    .map(({ pubkey, account }) => {
+      const [name, next] = readString(account.data, 66);
+      const [uri] = readString(account.data, next);
+      return { asset: pubkey.toBase58(), name, uri };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** The wallet's collection NFTs with their registration, and whether any gives the perk right now. */
+export async function nftStatus(owner, perks) {
+  perks ??= await getPerks();
+  if (!perks) return { perks: null, nfts: [], active: false };
+  const nfts = await nftsOf(owner, perks.collection);
+  const infos = nfts.length ? await conn.getMultipleAccountsInfo(nfts.map((n) => holderPda(n.asset))) : [];
+  const who = pk(owner);
+  const now = Date.now();
+  const list = nfts.map((n, i) => {
+    const h = infos[i] ? program.coder.accounts.decode("holder", infos[i].data) : null;
+    const registered = !!h && h.owner.equals(who);
+    const activeFrom = registered ? Number(h.activeFrom) * 1000 : null;
+    return { ...n, registered, activeFrom, active: registered && activeFrom <= now };
+  });
+  return { perks, nfts: list, active: list.some((n) => n.active) };
+}
+
+/** Remaining accounts for accept: [perks, holder, asset] (+ a second pair) for parties with an active NFT. */
+async function holderProof(parties) {
+  const perks = await getPerks().catch(() => null);
+  if (!perks) return [];
+  const pairs = [];
+  for (const party of parties) {
+    const { nfts } = await nftStatus(party, perks).catch(() => ({ nfts: [] }));
+    const n = nfts.find((x) => x.active);
+    if (n) pairs.push(holderPda(n.asset), pk(n.asset));
+  }
+  if (!pairs.length) return [];
+  return [perksPda(), ...pairs].map((pubkey) => ({ pubkey, isSigner: false, isWritable: false }));
+}
+
+export async function registerNft(asset, onStatus) {
+  const owner = me();
+  const ix = await program.methods.registerNft().accountsStrict({
+    owner, perks: perksPda(), asset: pk(asset), holder: holderPda(asset), systemProgram: SystemProgram.programId,
+  }).instruction();
+  return send([ix], onStatus, "Register NFT");
 }

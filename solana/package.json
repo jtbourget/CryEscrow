@@ -13,7 +13,8 @@
     "faucet": "node scripts/faucet.js",
     "mainnet": "node scripts/mainnet.js",
     "keeper": "node scripts/keeper.js",
-    "cry-metadata": "node scripts/cry-metadata.js"
+    "cry-metadata": "node scripts/cry-metadata.js",
+    "perks": "node scripts/perks.js"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.31.1",

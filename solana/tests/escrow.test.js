@@ -33,11 +33,11 @@ async function createDeal(buyer, { seller = null, amount = 100, bond = 50, deadl
   return deal;
 }
 
-async function accept(seller, deal, { hash = termsHash(), buyerStake = null, sellerStake = null } = {}) {
+async function accept(seller, deal, { hash = termsHash(), buyerStake = null, sellerStake = null, remaining = [] } = {}) {
   const ix = await program.methods.accept(hash).accountsStrict({
     seller: seller.publicKey, config: configPda, deal, bondVault: bondPda(deal), sellerCry: seller.cry,
     buyerStake, sellerStake, tokenProgram: TOKEN_PROGRAM_ID,
-  }).instruction();
+  }).remainingAccounts(remaining.map((pubkey) => ({ pubkey, isSigner: false, isWritable: false }))).instruction();
   env.send(ix, [seller]);
 }
 
@@ -651,6 +651,152 @@ describe("disputes", () => {
     env.send(compact, [r]);
     const pool = program.coder.accounts.decode("pool", Buffer.from(env.svm.getAccount(env.pool.publicKey).data));
     expect(pool.len).toBe(0);
+  });
+});
+
+describe("NFT holder perks", () => {
+  const MPL_CORE = new PublicKey("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d");
+  const perksPda = PublicKey.findProgramAddressSync([Buffer.from("perks")], program.programId)[0];
+  const holderPda = (asset) => PublicKey.findProgramAddressSync([Buffer.from("holder"), asset.toBuffer()], program.programId)[0];
+  let buyer, seller, collection;
+
+  /** Fabricate a Metaplex Core AssetV1 account: key | owner | UA::Collection(collection) | name | uri | seq. */
+  function coreAsset(owner, { coll = collection, address = Keypair.generate().publicKey, key = 1, programOwner = MPL_CORE } = {}) {
+    const str = (s) => { const b = Buffer.from(s); const l = Buffer.alloc(4); l.writeUInt32LE(b.length); return Buffer.concat([l, b]); };
+    const data = Buffer.concat([Buffer.from([key]), owner.toBuffer(), Buffer.from([2]), coll.toBuffer(), str("Everybody Cries #1"), str("https://x/1.json"), Buffer.from([0])]);
+    env.set(address, data, programOwner);
+    return address;
+  }
+  const moveAsset = (address, newOwner) => coreAsset(newOwner, { address });
+
+  async function setPerks(coll, fee = 0, delay = DAY, signer = env.admin) {
+    const ix = await program.methods.setPerks(coll, fee, bn(delay)).accountsStrict({
+      admin: signer.publicKey, config: configPda, perks: perksPda, systemProgram: SystemProgram.programId,
+    }).instruction();
+    env.send(ix, [signer]);
+  }
+  async function register(owner, asset) {
+    const ix = await program.methods.registerNft().accountsStrict({
+      owner: owner.publicKey, perks: perksPda, asset, holder: holderPda(asset), systemProgram: SystemProgram.programId,
+    }).instruction();
+    env.send(ix, [owner]);
+  }
+  const proof = (...assets) => [perksPda, ...assets.flatMap((a) => [holderPda(a), a])];
+  async function feeFor(remaining, { by = seller } = {}) {
+    const deal = await createDeal(buyer, { seller: by, bond: 0 });
+    await accept(by, deal, { remaining });
+    return env.fetch("deal", deal).feeBps;
+  }
+
+  beforeEach(async () => {
+    env = new Env();
+    await env.initialize();
+    buyer = env.party({ usdc: 10_000 });
+    seller = env.party({ cry: 1_000 });
+    collection = Keypair.generate().publicKey;
+    await setPerks(collection, 0, DAY);
+  });
+
+  it("only the admin sets perks, within bounds", async () => {
+    await fails(setPerks(collection, 0, DAY, seller), "NotAllowed");
+    await fails(setPerks(collection, 501), "BadParams");
+    await fails(setPerks(collection, 0, 31 * DAY), "BadParams");
+    expect(env.fetch("perks", perksPda).holderFeeBps).toBe(0);
+  });
+
+  it("a registered seller pays 0% once the activation delay has passed", async () => {
+    const nft = coreAsset(seller.publicKey);
+    await register(seller, nft);
+    expect(await feeFor(proof(nft))).toBe(200); // not active yet
+    env.warp(DAY);
+    expect(await feeFor(proof(nft))).toBe(0);
+    expect(await feeFor([])).toBe(200); // old clients: no proof, normal fee
+  });
+
+  it("a registered buyer also gets 0% for the deal", async () => {
+    const nft = coreAsset(buyer.publicKey);
+    await register(buyer, nft);
+    env.warp(DAY);
+    expect(await feeFor(proof(nft))).toBe(0);
+  });
+
+  it("selling the NFT ends the perk; the new owner's clock starts over", async () => {
+    const nft = coreAsset(seller.publicKey);
+    await register(seller, nft);
+    env.warp(DAY);
+    const other = env.party({ cry: 1_000 });
+    moveAsset(nft, other.publicKey);
+    expect(await feeFor(proof(nft))).toBe(200); // seller no longer holds it
+    await register(other, nft);
+    expect(await feeFor(proof(nft), { by: other })).toBe(200);
+    env.warp(DAY);
+    expect(await feeFor(proof(nft), { by: other })).toBe(0);
+    // handing it back doesn't revive the seller's old registration: the record now names `other`
+    moveAsset(nft, seller.publicKey);
+    expect(await feeFor(proof(nft))).toBe(200);
+  });
+
+  it("a borrowed NFT never counts: only the registered owner, holding it at accept", async () => {
+    const lender = env.party();
+    const nft = coreAsset(lender.publicKey);
+    await register(lender, nft);
+    env.warp(DAY);
+    moveAsset(nft, seller.publicKey); // lent to the seller, who can't register it without restarting the clock
+    expect(await feeFor(proof(nft))).toBe(200);
+    await fails(register(lender, nft), "NotAllowed"); // the lender no longer holds it
+  });
+
+  it("only the owner registers, only collection NFTs, only real Core assets", async () => {
+    const nft = coreAsset(seller.publicKey);
+    await fails(register(buyer, nft), "NotAllowed");
+    const fake = coreAsset(seller.publicKey, { coll: Keypair.generate().publicKey });
+    await fails(register(seller, fake), "BadParams");
+    const spoof = coreAsset(seller.publicKey, { programOwner: Keypair.generate().publicKey });
+    await fails(register(seller, spoof), "BadParams");
+    const burned = coreAsset(seller.publicKey, { key: 0 });
+    await fails(register(seller, burned), "BadParams");
+  });
+
+  it("a third party's registration doesn't help, and junk proof is ignored", async () => {
+    const stranger = env.party();
+    const nft = coreAsset(stranger.publicKey);
+    await register(stranger, nft);
+    env.warp(DAY);
+    expect(await feeFor(proof(nft))).toBe(200);
+    const mine = coreAsset(seller.publicKey);
+    await register(seller, mine);
+    env.warp(DAY);
+    expect(await feeFor([Keypair.generate().publicKey, holderPda(mine), mine])).toBe(200); // wrong perks account
+    expect(await feeFor([perksPda, holderPda(nft), mine])).toBe(200); // holder of another asset
+    expect(await feeFor(proof(nft, mine))).toBe(0); // second pair is the seller's
+  });
+
+  it("turning perks off, and the staker discount still applies", async () => {
+    const nft = coreAsset(seller.publicKey);
+    await register(seller, nft);
+    env.warp(DAY);
+    await setPerks(PublicKey.default, 0, DAY);
+    expect(await feeFor(proof(nft))).toBe(200);
+    await setPerks(collection, 150, DAY);
+    expect(await feeFor(proof(nft))).toBe(150);
+    const whale = env.party({ cry: 20_000 });
+    await stake(whale, 10_000);
+    const deal = await createDeal(buyer, { seller: whale, bond: 0 });
+    await accept(whale, deal, { sellerStake: stakePda(whale.publicKey) });
+    expect(env.fetch("deal", deal).feeBps).toBe(100); // lower of staker (1%) and holder (1.5%)
+  });
+
+  it("closing a registration: the owner any time, anyone once it has moved", async () => {
+    const nft = coreAsset(seller.publicKey);
+    await register(seller, nft);
+    const close = async (signer) => {
+      const ix = await program.methods.closeHolder().accountsStrict({ signer: signer.publicKey, asset: nft, holder: holderPda(nft) }).instruction();
+      env.send(ix, [signer]);
+    };
+    await fails(close(buyer), "NotAllowed");
+    moveAsset(nft, buyer.publicKey);
+    await close(env.party());
+    expect(env.svm.getAccount(holderPda(nft))).toBeNull();
   });
 });
 

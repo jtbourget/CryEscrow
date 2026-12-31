@@ -207,3 +207,11 @@ input:focus, textarea:focus, select:focus { outline: 3px solid var(--blue); outl
 .deal-row:last-child { border-bottom: 0; }
 .deal-row:hover .t { text-decoration: underline; }
 .timer { font-family: var(--mono); background: var(--ink); color: var(--blue); padding: 4px 12px; border-radius: 999px; font-size: 14px; }
+
+/* Everybody Cries NFTs */
+.nft-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 18px; }
+.nft { border: 3px solid var(--ink); border-radius: var(--radius); overflow: hidden; background: var(--paper); box-shadow: 4px 4px 0 var(--ink); }
+.nft img, .nft-ph { display: block; width: 100%; aspect-ratio: 1; background: var(--blue-pale); }
+.nft-body { display: grid; gap: 6px; padding: 12px; }
+.nft-body .badge.on { background: var(--blue); color: var(--ink); }
+.steps { padding-left: 20px; display: grid; gap: 8px; }
