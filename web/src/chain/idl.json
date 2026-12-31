@@ -10,7 +10,12 @@
     {
       "name": "accept",
       "docs": [
-        "Seller accepts and locks the CRY bond. `terms_hash` must match what the seller read."
+        "Seller accepts and locks the CRY bond. `terms_hash` must match what the seller read.",
+        "",
+        "NFT holder fee: remaining accounts may carry `[perks, holder, asset]` and optionally a second",
+        "`[holder, asset]`, for the buyer and/or the seller. A valid, active registration by either",
+        "party sets the deal's fee to `perks.holder_fee_bps` if that is lower. Clients that pass no",
+        "remaining accounts behave exactly as before."
       ],
       "discriminator": [
         65,
@@ -599,6 +604,57 @@
         {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "close_holder",
+      "docs": [
+        "Close a registration and refund its rent to the caller: the registered owner any time,",
+        "or anyone once the asset has left that owner (sold, moved or burned)."
+      ],
+      "discriminator": [
+        88,
+        22,
+        239,
+        228,
+        245,
+        64,
+        37,
+        78
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "asset"
+        },
+        {
+          "name": "holder",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  108,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "asset"
+              }
+            ]
+          }
         }
       ],
       "args": []
@@ -1400,6 +1456,78 @@
       "args": []
     },
     {
+      "name": "register_nft",
+      "docs": [
+        "The asset's owner registers it for the holder fee. It counts after `activation_delay`.",
+        "The NFT stays in the owner's wallet; selling or moving it ends the perk (checked at accept)."
+      ],
+      "discriminator": [
+        98,
+        152,
+        103,
+        223,
+        88,
+        129,
+        227,
+        114
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "perks",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  107,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "asset"
+        },
+        {
+          "name": "holder",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  104,
+                  111,
+                  108,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "asset"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "request_draw",
       "docs": [
         "Commit Switchboard randomness for this round's panel. Send Switchboard's `commitIx` for",
@@ -1651,6 +1779,87 @@
               "name": "Params"
             }
           }
+        }
+      ]
+    },
+    {
+      "name": "set_perks",
+      "docs": [
+        "Admin: set (or turn off, with Pubkey::default()) the holder collection and its fee.",
+        "Only affects deals accepted afterwards."
+      ],
+      "discriminator": [
+        47,
+        51,
+        119,
+        220,
+        109,
+        139,
+        237,
+        143
+      ],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "perks",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  101,
+                  114,
+                  107,
+                  115
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "collection",
+          "type": "pubkey"
+        },
+        {
+          "name": "holder_fee_bps",
+          "type": "u16"
+        },
+        {
+          "name": "activation_delay",
+          "type": "i64"
         }
       ]
     },
@@ -2062,6 +2271,32 @@
       ]
     },
     {
+      "name": "Holder",
+      "discriminator": [
+        37,
+        121,
+        1,
+        40,
+        55,
+        46,
+        199,
+        157
+      ]
+    },
+    {
+      "name": "Perks",
+      "discriminator": [
+        186,
+        157,
+        150,
+        151,
+        15,
+        231,
+        24,
+        57
+      ]
+    },
+    {
       "name": "Pool",
       "discriminator": [
         241,
@@ -2233,6 +2468,19 @@
       ]
     },
     {
+      "name": "NftRegistered",
+      "discriminator": [
+        22,
+        99,
+        50,
+        209,
+        2,
+        186,
+        82,
+        214
+      ]
+    },
+    {
       "name": "ParamsChanged",
       "discriminator": [
         174,
@@ -2256,6 +2504,19 @@
         115,
         137,
         69
+      ]
+    },
+    {
+      "name": "PerksChanged",
+      "discriminator": [
+        119,
+        24,
+        10,
+        20,
+        92,
+        252,
+        66,
+        97
       ]
     },
     {
@@ -2855,6 +3116,34 @@
       }
     },
     {
+      "name": "Holder",
+      "docs": [
+        "One registration per asset (PDA [\"holder\", asset]). Registering again from a new owner",
+        "overwrites it and restarts the delay, so passing one NFT around never gives two wallets the perk."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "active_from",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "JurorSlashed",
       "type": {
         "kind": "struct",
@@ -2911,6 +3200,26 @@
           },
           {
             "name": "reveal_end",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "NftRegistered",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "active_from",
             "type": "i64"
           }
         ]
@@ -3024,6 +3333,58 @@
           {
             "name": "paused",
             "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Perks",
+      "docs": [
+        "Holder perks for the Everybody Cries NFT collection. Separate from Config so the live",
+        "Config account keeps its size. Pubkey::default() collection = perks off."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "collection",
+            "type": "pubkey"
+          },
+          {
+            "name": "holder_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "activation_delay",
+            "docs": [
+              "A registration only counts this long after it was made, so an NFT can't be borrowed",
+              "(or flash-loaned) for the moment a deal is accepted."
+            ],
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PerksChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "collection",
+            "type": "pubkey"
+          },
+          {
+            "name": "holder_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "activation_delay",
+            "type": "i64"
           }
         ]
       }

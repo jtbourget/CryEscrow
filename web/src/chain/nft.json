@@ -1,0 +1,12 @@
+{
+  "devnet": {
+    "name": "Everybody Cries",
+    "collection": "GpxFYoWdHcyUadQ7DwrUNMwmYnfnmnApgoj3deSm1HvN",
+    "candyMachine": "8brUbKV3bSgJkAFXwdccvGvJS652RGgC7v3WE4stmsDt",
+    "cryMint": "94tqwwuwhywZsgMKDE11o3HTUVSwBH1NMHhhwNkjmY5h",
+    "treasury": "FZpWp89L62SR1FKskDWXEjbW5KfBtnHQYez7rbEYS2Uf",
+    "priceCry": 5000,
+    "limitPerWallet": 5,
+    "supply": 50
+  }
+}

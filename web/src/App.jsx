@@ -46,6 +46,7 @@ export default function App() {
     ["/app/new", "New deal"],
     ["/app", "My deals"],
     ["/app/review", "Review"],
+    ["/app/nft", "NFTs"],
   ];
 
   return (

@@ -30,6 +30,10 @@ const FRIENDLY = {
   InsufficientFunds: "Not enough tokens or SOL in your wallet for this.",
   NotEnoughUsdc: "Not enough USDC in your wallet.",
   AccountNotInitialized: "You don't have that token in this wallet yet.",
+  NotEnoughTokens: "Not enough CRY in your wallet for the mint price.",
+  AllowedMintLimitReached: "This wallet has minted the maximum allowed.",
+  CandyMachineEmpty: "Sold out: every NFT has been minted.",
+  MintNotLive: "Minting hasn't started yet.",
 };
 
 function errText(e) {
@@ -128,6 +132,7 @@ export default function Live({ path }) {
   else if (m) page = <LiveDeal id={m[1]} data={data} />;
   else if (path === "/app/new") page = <LiveNew data={data} />;
   else if (path === "/app/review") page = <LiveReview data={data} />;
+  else if (path === "/app/nft") page = <LiveNft data={data} />;
   else page = <LiveDeals data={data} />;
 
   return (
@@ -732,6 +737,120 @@ function LiveReview({ data }) {
             </p>
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ Everybody Cries NFTs
+
+function NftCard({ n, perks, run, busy }) {
+  const [meta, setMeta] = useState(null);
+  useEffect(() => {
+    let live = true;
+    import("../chain/mint.js").then((M) => M.nftMetadata(n.uri)).then((m) => live && setMeta(m));
+    return () => { live = false; };
+  }, [n.uri]);
+  const character = meta?.attributes?.find((a) => a.trait_type === "Character")?.value;
+  const fee = `${perks.holderFeeBps / 100}% fees`;
+  return (
+    <div className="nft">
+      {meta?.image ? <img src={meta.image} alt={n.name} loading="lazy" /> : <div className="nft-ph" aria-hidden="true" />}
+      <div className="nft-body">
+        <b>{n.name}</b>
+        {character && <span className="muted small">{character}</span>}
+        {n.active ? (
+          <span className="badge on">{fee} active</span>
+        ) : n.registered ? (
+          <span className="badge">{fee} from {when(n.activeFrom)}</span>
+        ) : (
+          <button className="btn sm" disabled={!!busy} onClick={() => run((s) => C.registerNft(n.asset, s), `Registered. ${fee} start in ${dur(perks.activationDelay)}.`)}>
+            Register for {fee}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function LiveNft({ data }) {
+  const { acct, w } = data;
+  const [status, setStatus] = useState(null);
+  const [supply, setSupply] = useState(null);
+  const load = useCallback(async () => {
+    const M = await import("../chain/mint.js");
+    setSupply(await M.mintStatus().catch(() => null));
+    setStatus(w.publicKey ? await C.nftStatus(w.publicKey) : await C.getPerks().then((perks) => ({ perks, nfts: [] })));
+  }, [w.publicKey]);
+  const refresh = useCallback(async () => { await load(); await data.refresh(); }, [load, data]);
+  const [run, busy] = useTx(refresh);
+  useEffect(() => { load().catch(console.error); }, [load]);
+
+  if (!C.NFT) {
+    return <section><div className="wrap"><div className="card"><h2>Everybody Cries</h2><p>The NFT collection isn't live on {CLUSTER_NAME} yet.</p></div></div></section>;
+  }
+  const { priceCry, limitPerWallet, name } = C.NFT;
+  const perks = status?.perks;
+  const soldOut = supply && supply.minted >= supply.available;
+  const short_ = acct && acct.cry < priceCry;
+  const mint = () => run(async (s) => {
+    const M = await import("../chain/mint.js");
+    return M.mintNft(s);
+  }, "Minted! Register it below to turn on 0% fees.");
+
+  return (
+    <section>
+      <div className="wrap grid" style={{ gap: 26 }}>
+        <div className="grid g2" style={{ alignItems: "start" }}>
+          <div className="card blue">
+            <h2 style={{ marginTop: 0 }}>{name}</h2>
+            <p>
+              {supply ? `${supply.available.toLocaleString()} ` : ""}crying characters, minted with CRY.
+              {perks && <> Holders pay <b>{perks.holderFeeBps / 100}% protocol fees</b> on every Cry Escrow deal they're part of, as buyer or seller.</>}
+            </p>
+            <dl className="kv">
+              <dt>Price</dt><dd>{priceCry.toLocaleString()} CRY</dd>
+              <dt>Minted</dt><dd>{supply ? `${supply.minted.toLocaleString()} / ${supply.available.toLocaleString()}` : "…"}</dd>
+              <dt>Per wallet</dt><dd>Up to {limitPerWallet}</dd>
+              {acct && <><dt>Your CRY</dt><dd>{acct.cry.toLocaleString()}</dd></>}
+            </dl>
+            {!w.publicKey ? (
+              <NeedWallet />
+            ) : (
+              <button className="btn" disabled={!!busy || soldOut || short_} onClick={mint}>
+                {soldOut ? "Sold out" : short_ ? `Need ${priceCry.toLocaleString()} CRY` : `Mint for ${priceCry.toLocaleString()} CRY`}
+              </button>
+            )}
+            {busy && <p><b>{busy}</b></p>}
+            <p className="hint">Which character you get is random. A small SOL bot tax applies only to invalid mint attempts.</p>
+          </div>
+          <div className="card">
+            <h3>How the 0% fee works</h3>
+            <ol className="steps">
+              <li>Mint (or buy) an {name} NFT and keep it in this wallet.</li>
+              <li>Register it here. It stays in your wallet; registering only records it.</li>
+              <li>{perks ? <>After {dur(perks.activationDelay)}, every deal you accept or create pays {perks.holderFeeBps / 100}% fees.</> : "Holder fees turn on once the perk is enabled."}</li>
+            </ol>
+            <p className="hint">
+              Sell or move the NFT and the perk ends. The new owner registers it and waits the same delay, so one NFT can't be
+              passed around for free deals.
+            </p>
+          </div>
+        </div>
+        {w.publicKey && (
+          <div className="card">
+            <h3>Your NFTs</h3>
+            {!status ? (
+              <p className="muted">Loading…</p>
+            ) : status.nfts.length === 0 ? (
+              <p className="muted">No {name} NFTs in this wallet yet.</p>
+            ) : (
+              <div className="nft-grid">
+                {status.nfts.map((n) => <NftCard key={n.asset} n={n} perks={perks} run={run} busy={busy} />)}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );
