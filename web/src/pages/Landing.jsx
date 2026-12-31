@@ -14,6 +14,54 @@ const TOKEN = [
   ["Lower fees", "Stake 25,000 CRY and your deals cost 1% instead of 2%."],
 ];
 
+const CRY_MINT = "7WmUWY7yGo1QkWKPUtJNajdMG3AE9fraLpFWh4MoLjBF";
+const CRY_POOL = "EPbS8c3ThYM6cFnYJ1WAewQijjZZsLpWaRrPcoqHEoWH";
+
+function GetCry() {
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(CRY_MINT).then(() => {
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  });
+  return (
+    <div className="get-cry">
+      <div>
+        <h3>Getting CRY</h3>
+        <p>
+          CRY trades against SOL in a public Raydium pool. Its liquidity is locked for good, so nobody, us included, can
+          pull it.
+        </p>
+        <p className="small">
+          Always check the address. The real CRY mint is
+          <br />
+          <button className="mint" onClick={copy} title="Copy the address">
+            <span className="mono">{CRY_MINT}</span> {copied ? "Copied" : "Copy"}
+          </button>
+        </p>
+        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          <a className="btn" href={`https://raydium.io/swap/?inputMint=sol&outputMint=${CRY_MINT}`} target="_blank" rel="noopener noreferrer">
+            Swap on Raydium
+          </a>
+          <a className="btn ghost" href={`https://dexscreener.com/solana/${CRY_POOL}`} target="_blank" rel="noopener noreferrer">
+            Full chart
+          </a>
+        </div>
+        <p className="small muted">
+          Get only what you need for a bond, a reviewer stake or the fee discount. The price moves, and this isn't
+          investment advice.
+        </p>
+      </div>
+      <div className="chart">
+        <iframe
+          title="CRY/SOL price chart"
+          src={`https://dexscreener.com/solana/${CRY_POOL}?embed=1&theme=light&info=0&trades=0`}
+          loading="lazy"
+        />
+      </div>
+    </div>
+  );
+}
+
 const FAQ = [
   ["What is Cry Escrow?",
     "A way to get paid safely for work agreed in the DMs. The buyer locks USDC before any work starts, and the seller gets it once the work is delivered. Nobody has to trust the other side to pay or to deliver."],
@@ -180,6 +228,7 @@ export default function Landing() {
               </div>
             ))}
           </div>
+          <GetCry />
         </div>
       </section>
 

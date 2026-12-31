@@ -3,5 +3,13 @@
   "usdcMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
   "cryMint": "7WmUWY7yGo1QkWKPUtJNajdMG3AE9fraLpFWh4MoLjBF",
   "pool": "3PpWWFHEb9DXBV5Gxn4bx3QWeujt6EcRQBZ3YGiBsNbA",
-  "keeper": "8ZrrrAPNVPXGWXJTUnsBm8VkLXwywKbsoY6193Atw1ta"
+  "keeper": "8ZrrrAPNVPXGWXJTUnsBm8VkLXwywKbsoY6193Atw1ta",
+  "dexPool": {
+    "dex": "Raydium CPMM",
+    "pool": "EPbS8c3ThYM6cFnYJ1WAewQijjZZsLpWaRrPcoqHEoWH",
+    "lpMint": "ErFxJ1jBLPbTfTNpQcXwmNbA4FCzCk2mbu4kbiAtnzL8",
+    "opened": "2026-12-31T17:40:16Z",
+    "initial": "10 SOL + 200,000 CRY",
+    "lp": "all locked with Raydium Burn & Earn; both fee-key NFTs held by the Squads vault"
+  }
 }
