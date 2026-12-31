@@ -1,2 +1,4 @@
 node_modules/
 out/
+deployments/*-rehearsal.json
+deployments/*-check.json

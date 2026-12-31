@@ -4,17 +4,23 @@
 //   node mint.js mint   --cluster devnet            (test mint with the dev wallet)
 //   node mint.js status --cluster devnet
 //
-// Resumable: every upload and account is recorded in deployments/<cluster>.json, so a rerun picks up
-// where it stopped. Devnet signs with solana/.keys/dev-wallet.json (admin and treasury there).
-// Mainnet is refused here: the collection and Candy Machine there are created for the Squads vault.
+//   Mainnet (a paid RPC, a funded deployer wallet; everything ends up owned by the Squads vault):
+//   RPC_URL=https://… node mint.js deploy --cluster mainnet-beta --payer <deployer.json> --vault <squads vault> \
+//     --price <CRY> --start 2027-02-01T17:00:00Z            prints the plan and costs; add --yes to do it
+//
+// Resumable: every upload and account is recorded in deployments/<state>.json (default: the cluster name),
+// so a rerun picks up where it stopped. Devnet signs with solana/.keys/dev-wallet.json unless --payer is given.
+// With --vault, the collection, Candy Machine and Candy Guard authorities move to the vault at the end;
+// the deployer keeps nothing. CRY from mints goes to the escrow treasury (the vault on mainnet).
 import fs from "node:fs";
 import path from "node:path";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
-import { createGenericFile, generateSigner, keypairIdentity, publicKey, some, sol, transactionBuilder } from "@metaplex-foundation/umi";
+import { createGenericFile, dateTime, generateSigner, keypairIdentity, publicKey, some, sol, transactionBuilder } from "@metaplex-foundation/umi";
 import { irysUploader } from "@metaplex-foundation/umi-uploader-irys";
-import { createCollection, mplCore, ruleSet, fetchCollection } from "@metaplex-foundation/mpl-core";
+import { createCollection, mplCore, ruleSet, fetchCollection, updateCollection } from "@metaplex-foundation/mpl-core";
 import {
   mplCandyMachine, create, addConfigLines, mintV1, fetchCandyMachine, safeFetchCandyGuard,
+  setCandyMachineAuthority, setCandyGuardAuthority,
 } from "@metaplex-foundation/mpl-core-candy-machine";
 import { findAssociatedTokenPda, createAssociatedToken, safeFetchToken, setComputeUnitLimit } from "@metaplex-foundation/mpl-toolbox";
 
@@ -30,22 +36,28 @@ const arg = (name, fallback) => {
   return i === -1 ? fallback : argv[i + 1];
 };
 const cluster = arg("cluster", "devnet");
-if (cluster !== "devnet" && cluster !== "localnet") {
-  console.error("mint.js runs on devnet only. Mainnet goes through the Squads vault (see docs/NFT.md).");
-  process.exit(1);
+const mainnet = cluster === "mainnet-beta";
+if (!["devnet", "localnet", "mainnet-beta"].includes(cluster)) throw new Error(`unknown cluster ${cluster}`);
+const die = (m) => { console.error(`✕ ${m}`); process.exit(1); };
+if (mainnet) {
+  if (!process.env.RPC_URL) die("set RPC_URL to a paid mainnet RPC (the public one rate-limits uploads and config lines)");
+  if (!arg("payer")) die("--payer <keypair.json> is required on mainnet: a funded deployer wallet (see the plan for how much SOL)");
+  if (!arg("vault")) die("--vault <squads vault> is required on mainnet: it ends up owning the collection and Candy Machine");
+  if (cmd === "deploy" && !arg("start")) die("--start <ISO time> is required on mainnet, so the mint doesn't open the moment it's created");
+  if (cmd === "mint") die("no test mints on mainnet from this script; use the website");
 }
 const RPC = process.env.RPC_URL || { devnet: "https://api.devnet.solana.com", localnet: "http://127.0.0.1:8899" }[cluster];
-const IRYS = { devnet: "https://devnet.irys.xyz", localnet: "https://devnet.irys.xyz" }[cluster];
+const IRYS = mainnet ? "https://uploader.irys.xyz" : "https://devnet.irys.xyz";
 
 const escrow = JSON.parse(fs.readFileSync(path.join(SOLANA, "deployments", `${cluster}.json`), "utf8"));
-const stateFile = path.join(ROOT, "deployments", `${cluster}.json`);
+const stateFile = path.join(ROOT, "deployments", `${arg("state", cluster)}.json`);
 const state = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, "utf8")) : {};
 const WEB = path.join(ROOT, "..", "web", "src", "chain", "nft.json");
 const save = () => {
   fs.mkdirSync(path.dirname(stateFile), { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify(state, null, 2) + "\n");
   // the web app reads the public addresses (not the upload cache) for every cluster from one file
-  if (!state.candyMachine) return;
+  if (!state.candyMachine || arg("state")) return; // rehearsals with --state don't touch the web app
   const all = fs.existsSync(WEB) ? JSON.parse(fs.readFileSync(WEB, "utf8")) : {};
   const { collection, candyMachine, cryMint, treasury, price, limit, count } = state;
   all[cluster] = { name: cfg.name, collection, candyMachine, cryMint, treasury, priceCry: Number(price), limitPerWallet: limit, supply: count };
@@ -53,7 +65,8 @@ const save = () => {
 };
 
 const umi = createUmi(RPC, "confirmed").use(mplCore()).use(mplCandyMachine()).use(irysUploader({ address: IRYS }));
-const secret = Uint8Array.from(JSON.parse(fs.readFileSync(path.join(SOLANA, ".keys", "dev-wallet.json"), "utf8")));
+const payerFile = arg("payer") ? path.resolve(arg("payer")) : path.join(SOLANA, ".keys", "dev-wallet.json");
+const secret = Uint8Array.from(JSON.parse(fs.readFileSync(payerFile, "utf8")));
 const wallet = umi.eddsa.createKeypairFromSecretKey(secret);
 umi.use(keypairIdentity(wallet));
 
@@ -124,6 +137,10 @@ async function deploy() {
   console.log(`cluster ${cluster}  wallet ${wallet.publicKey}  treasury ${treasury}  CRY ${cryMint}`);
   console.log(`items ${count}  price ${price} CRY  limit ${limit}/wallet  royalties ${cfg.royaltyBps / 100}%`);
 
+  const vault = arg("vault") ? publicKey(arg("vault")) : null;
+  if (mainnet && vault && vault !== treasury) die(`the escrow treasury is ${treasury}, not the vault ${vault}`);
+  if (!(await plan(count))) return;
+
   await upload(count);
 
   if (!state.collection) {
@@ -167,6 +184,7 @@ async function deploy() {
           tokenPayment: some({ amount: price * 10n ** BigInt(decimals), mint: cryMint, destinationAta }),
           mintLimit: some({ id: 1, limit }),
           botTax: some({ lamports: sol(0.005), lastInstruction: true }),
+          ...(arg("start") ? { startDate: some({ date: dateTime(arg("start")) }) } : {}),
         },
       }),
       `candy machine ${candyMachine.publicKey}`,
@@ -189,7 +207,55 @@ async function deploy() {
     save();
     if (state.loaded % 100 < CHUNK || state.loaded === count) console.log(`  config lines ${state.loaded}/${count}`);
   }
+  if (vault) await handoff(vault);
   await status();
+}
+
+/** Show what deploy will do and cost. On mainnet nothing happens without --yes. */
+async function plan(count) {
+  const files = [...Array(count).keys()].filter((n) => !state.uris?.[n]).flatMap((n) => [
+    path.join(OUT, "images", `${n}.jpg`), path.join(OUT, "metadata", `${n}.json`),
+  ]);
+  const missing = files.find((f) => !fs.existsSync(f));
+  if (missing) die(`${missing} is missing: run npm run generate first`);
+  const bytes = files.reduce((s, f) => s + fs.statSync(f).size, 0);
+  const upload = bytes ? Number((await umi.uploader.getUploadPrice([createGenericFile(new Uint8Array(bytes), "all")])).basisPoints) / 1e9 : 0;
+  // Candy Machine account: ~header + per item (name tail + uri tail + 4) + bitmasks; config lines are ~45 bytes each
+  const cmBytes = 1000 + count * (String(count).length + 50) + 2 * Math.ceil(count / 8) + 4 * count;
+  const cmRent = Number(await umi.rpc.getRent(cmBytes).then((r) => r.basisPoints)) / 1e9;
+  const txs = Math.ceil(count / 10) + 10;
+  const balance = Number((await umi.rpc.getBalance(wallet.publicKey)).basisPoints) / 1e9;
+  const need = upload * 1.2 + cmRent + 0.05 + txs * 0.0001;
+  console.log(`plan: upload ${(bytes / 1e6).toFixed(0)} MB (~${upload.toFixed(4)} SOL to Irys) · Candy Machine rent ~${cmRent.toFixed(3)} SOL · ~${txs} transactions`);
+  console.log(`      deployer ${wallet.publicKey} has ${balance.toFixed(3)} SOL; needs ~${need.toFixed(3)} SOL`);
+  if (arg("vault")) console.log(`      at the end the collection, Candy Machine and Candy Guard authorities move to ${arg("vault")}`);
+  if (arg("start")) console.log(`      minting opens ${new Date(arg("start")).toISOString()}`);
+  if (balance < need) die("the deployer needs more SOL");
+  if (mainnet && !argv.includes("--yes")) {
+    console.log("\nNothing sent. Rerun with --yes to upload and create everything.");
+    return false;
+  }
+  return true;
+}
+
+/** Give the vault every authority; the deployer keeps none. Each step is recorded, so a rerun resumes. */
+async function handoff(vault) {
+  state.handoff ??= {};
+  const cm = publicKey(state.candyMachine);
+  const candyMachine = await fetchCandyMachine(umi, cm);
+  if (!state.handoff.guard) {
+    await send(setCandyGuardAuthority(umi, { candyGuard: candyMachine.mintAuthority, newAuthority: vault }), `candy guard authority → ${vault}`);
+    state.handoff.guard = true; save();
+  }
+  if (!state.handoff.machine) {
+    await send(setCandyMachineAuthority(umi, { candyMachine: cm, newAuthority: vault }), `candy machine authority → ${vault}`);
+    state.handoff.machine = true; save();
+  }
+  if (!state.handoff.collection) {
+    await send(updateCollection(umi, { collection: publicKey(state.collection), newUpdateAuthority: vault }), `collection update authority → ${vault}`);
+    state.handoff.collection = true; save();
+  }
+  state.vault = vault; save();
 }
 
 // ------------------------------------------------------------------ mint / status
@@ -220,6 +286,7 @@ async function status() {
   console.log(JSON.stringify({
     cluster, collection: col.publicKey, collectionName: col.name, minted: Number(cm.itemsRedeemed), available: Number(cm.data.itemsAvailable),
     loaded: cm.itemsLoaded, candyMachine: cm.publicKey, candyGuard: guard?.publicKey, priceCry: state.price, limitPerWallet: state.limit,
+    authorities: { collection: col.updateAuthority, candyMachine: cm.authority, candyGuard: guard?.authority },
   }, null, 2));
 }
 
