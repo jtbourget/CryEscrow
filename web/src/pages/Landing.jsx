@@ -35,7 +35,7 @@ const FAQ = [
   ["When can I open a dispute?",
     "After the seller marks the work as delivered and before the review window ends. Either side can open one. Before delivery the deadline rule covers you, and after release the deal is final."],
   ["Who decides disputes?",
-    "Three reviewers drawn at random from a pool of people who staked CRY. The draw uses Switchboard randomness, and neither party can be drawn. They vote for the seller, the buyer or a 50/50 split. The losing side can appeal once, to five different reviewers. If a panel can't be drawn within 3 days, the deal splits 50/50 and the fee is refunded."],
+    "Three reviewers drawn at random from a pool of people who staked CRY. The draw uses Switchboard randomness, and neither party can be drawn. Each one votes for the seller or the buyer, and the majority decides. A tie, for example when a reviewer doesn't vote, splits the payment 50/50. The losing side can appeal once, to five different reviewers. If a panel can't be drawn within 3 days, the deal splits 50/50 and the fee is refunded."],
   ["How long does a dispute take?",
     "Reviewers are usually drawn within minutes. They have up to 1 day to cast sealed votes and 1 day to reveal them. After that, the losing side has 2 days to appeal. Most disputes finish within about 4 days."],
   ["How are posts checked?",

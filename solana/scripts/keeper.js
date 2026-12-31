@@ -13,6 +13,7 @@ import { ComputeBudgetProgram, Keypair, PublicKey, Transaction, sendAndConfirmTr
 import { TOKEN_PROGRAM_ID, getAssociatedTokenAddressSync } from "@solana/spl-token";
 import * as sb from "@switchboard-xyz/on-demand";
 import { arg, chainTime, cluster, connect, enumName, loadKeypair, pdas, readDeployment, sleep } from "./lib.js";
+import { alertsEnabled, alertsPassDone, roundAlerts, wantsRuling } from "./alerts.js";
 
 const c = cluster();
 const keeper = loadKeypair(arg("keypair", process.env.KEEPER_KEYPAIR || ".keys/keeper.json"));
@@ -147,20 +148,32 @@ async function pass() {
       } else if (status === "disputed") {
         const roundKey = P.round(key, d.round);
         const r = await program.account.round.fetch(roundKey);
+        await alert(key, r, now);
         if (!r.tallied) await handleRound(key, d, roundKey, r, now, cfg);
         else if (d.round === 1 && enumName(d.lastRuling) !== "none" && now >= Number(d.appealEnd)) {
           await send([await act("finalize")], [], `finalize ${key}`);
         }
       } else if (["released", "refunded", "split", "cancelled"].includes(status)) {
+        // an appeal settles at its tally, so its ruling alert is sent from here
+        if (d.round > 0 && wantsRuling(key, d.round)) {
+          const r = await program.account.round.fetchNullable(P.round(key, d.round));
+          if (r) await alert(key, r, now);
+        }
         await pushClaims(key, d, cfg);
       }
     } catch (e) {
       log(`deal ${key} (${status}): ${e.message.split("\n")[0]}`);
     }
   }
+  alertsPassDone();
 }
 
-log(`keeper ${keeper.publicKey.toBase58()} on ${c}`);
+// Telegram problems are logged, never allowed to stop the keeper's real work.
+async function alert(key, r, now) {
+  await roundAlerts(key, r, now).catch((e) => log(`alerts: ${key}: ${e.message}`));
+}
+
+log(`keeper ${keeper.publicKey.toBase58()} on ${c}${alertsEnabled ? " · Telegram alerts on" : ""}`);
 const cfg = await program.account.config.fetch(P.config);
 if (!cfg.keeper.equals(keeper.publicKey)) log("note: this key isn't the configured keeper; it can only commit draws after the public delay");
 do {

@@ -115,6 +115,35 @@ systemctl enable --now cry-keeper
 journalctl -u cry-keeper -f      # first line: "keeper 8Zrrr… on mainnet-beta"
 ```
 
+## 8. Telegram alerts for reviewers (optional)
+
+The keeper can post to a reviewers' Telegram group when a dispute opens, when a panel is
+drawn (with the voting deadlines), 6 hours before the vote deadline if votes are missing,
+when reveals open, and when there's a ruling. The group message never says who was drawn.
+
+1. In Telegram, message **@BotFather** → `/newbot` → pick a name. Copy the token it gives you.
+2. Add the bot to your reviewers' group. Send any message in the group, then open
+   `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy the group's
+   `"chat":{"id":-100…}` number.
+3. On the server, as `cry`:
+   ```sh
+   mkdir -p ~/CryEscrow/solana/data
+   nano ~/CryEscrow/solana/.env     # set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID
+   ```
+4. As root: `cp /home/cry/CryEscrow/verifier/deploy/cry-keeper.service /etc/systemd/system/ && systemctl daemon-reload && systemctl restart cry-keeper`.
+   The first log line ends in `· Telegram alerts on`. Disputes that already exist are marked as
+   seen on the first run, so they don't all alert at once.
+
+**Private messages to drawn reviewers (optional):** each reviewer presses **Start** on the bot,
+you get their chat id from `getUpdates` (the `"from":{"id":…}` number), and you list them in
+`~/CryEscrow/solana/data/reviewer-telegram.json`:
+
+```json
+{ "WALLET_ADDRESS_1": "123456789", "WALLET_ADDRESS_2": "987654321" }
+```
+
+The keeper reads this file on every alert, so no restart is needed after editing it.
+
 ## Updating
 
 ```sh

@@ -14,10 +14,12 @@ EnvironmentFile=/home/cry/CryEscrow/solana/.env
 ExecStart=/usr/bin/node scripts/keeper.js --cluster mainnet-beta
 Restart=always
 RestartSec=10
-# Hardening: the keeper only reads files, it never writes any.
+# Hardening: the keeper can only write solana/data (which Telegram alerts it already sent;
+# create it with mkdir first. The leading "-" keeps the service starting if it is missing).
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=read-only
+ReadWritePaths=-/home/cry/CryEscrow/solana/data
 PrivateTmp=true
 
 [Install]
