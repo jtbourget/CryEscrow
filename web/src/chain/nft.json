@@ -8,5 +8,15 @@
     "priceCry": 5000,
     "limitPerWallet": 5,
     "supply": 50
+  },
+  "mainnet-beta": {
+    "name": "Everybody Cries",
+    "collection": "BgvCdXGnfC98kCsAfrksqQPhNTwzww8UZUFXAKGsLFSA",
+    "candyMachine": "GAPzQm155ry2joXwEJJVuthS4RGTuwkiCYHkhkVGmzgd",
+    "cryMint": "7WmUWY7yGo1QkWKPUtJNajdMG3AE9fraLpFWh4MoLjBF",
+    "treasury": "4phaHCxR9x3TMP58UwFFNycCszc1HJDUyKQ2R5yGYvA7",
+    "priceCry": 10000,
+    "limitPerWallet": 5,
+    "supply": 2222
   }
 }

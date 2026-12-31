@@ -163,6 +163,11 @@ async function deploy() {
   if (!(await safeFetchToken(umi, destinationAta))) await send(createAssociatedToken(umi, { mint: cryMint, owner: treasury }), "treasury CRY account");
 
   if (!state.candyMachine) {
+    // A busy RPC can simulate against a node that hasn't seen the new collection yet (Initialize then panics on empty data).
+    for (let i = 0; !(await umi.rpc.getAccount(publicKey(state.collection))).exists; i++) {
+      if (i > 30) die(`collection ${state.collection} not visible on the RPC`);
+      await new Promise((r) => setTimeout(r, 2000));
+    }
     const uris = [...Array(count).keys()].map((n) => state.uris[n]);
     const prefixUri = uriPrefix(uris);
     const candyMachine = generateSigner(umi);
