@@ -224,6 +224,26 @@ input:focus, textarea:focus, select:focus { outline: 3px solid var(--blue); outl
 .get-cry .chart { border: 3px solid var(--ink); border-radius: 14px; overflow: hidden; min-height: 380px; background: #fff; }
 .get-cry .chart iframe { display: block; width: 100%; height: 100%; min-height: 380px; border: 0; }
 @media (max-width: 860px) { .get-cry { grid-template-columns: 1fr; padding: 18px; } }
+/* Everybody Cries gallery */
+.gallery { display: grid; gap: 16px; }
+.gallery-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font: inherit; font-weight: 700; font-size: 14px; padding: 6px 12px; border: 2.5px solid var(--ink); border-radius: 999px; background: var(--paper); cursor: pointer; }
+.chip.on { background: var(--blue); }
+.chip:focus-visible, .gallery-item:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+.gallery-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.gallery-filters label { display: grid; gap: 4px; }
+.gallery-filters select, .gallery-filters input { width: 100%; }
+.gallery-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.gallery-item { font: inherit; text-align: left; padding: 0; cursor: pointer; color: inherit; }
+.gallery-item img { height: auto; }
+.gallery-item:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+button.link { font: inherit; background: none; border: 0; padding: 0; color: var(--blue-deep); text-decoration: underline; cursor: pointer; }
+.modal { position: fixed; inset: 0; z-index: 50; background: #0a0a0acc; display: grid; place-items: center; padding: 20px; }
+.modal-card { background: var(--paper); border: 3px solid var(--ink); border-radius: var(--radius); box-shadow: var(--shadow); overflow: auto; max-height: 92vh; width: min(880px, 100%); display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.modal-card img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--blue-pale); }
+.modal-body { padding: 22px; display: grid; gap: 12px; align-content: start; }
+@media (max-width: 700px) { .modal-card { grid-template-columns: 1fr; } }
 
 /* Telegram and X links in the top bar: after the nav on desktop, on the logo row on phones */
 .social { order: 2; display: flex; gap: 6px; }

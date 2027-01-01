@@ -6,6 +6,7 @@ import { connect, disconnect, subscribeWallet, walletState } from "../chain/wall
 import { VERIFIER_PUBKEY, verifyReport } from "../chain/report.js";
 import { DealForm } from "../pages/NewDeal.jsx";
 import { Timeline } from "../pages/DealPage.jsx";
+import NftGallery from "./NftGallery.jsx";
 import { Badge, dur, go, rel, usd, useToast, when } from "../ui.jsx";
 
 // ------------------------------------------------------------------ hooks
@@ -789,7 +790,7 @@ function LiveNft({ data }) {
   if (!C.NFT) {
     return <section><div className="wrap"><div className="card"><h2>Everybody Cries</h2><p>The NFT collection isn't live on {CLUSTER_NAME} yet.</p></div></div></section>;
   }
-  const { priceCry, limitPerWallet, name } = C.NFT;
+  const { priceCry, limitPerWallet, name, paused } = C.NFT;
   const perks = status?.perks;
   const soldOut = supply && supply.minted >= supply.available;
   const short_ = acct && acct.cry < priceCry;
@@ -817,8 +818,8 @@ function LiveNft({ data }) {
             {!w.publicKey ? (
               <NeedWallet />
             ) : (
-              <button className="btn" disabled={!!busy || soldOut || short_} onClick={mint}>
-                {soldOut ? "Sold out" : short_ ? `Need ${priceCry.toLocaleString()} CRY` : `Mint for ${priceCry.toLocaleString()} CRY`}
+              <button className="btn" disabled={!!busy || soldOut || short_ || paused} onClick={mint}>
+                {paused ? "Minting opens soon" : soldOut ? "Sold out" : short_ ? `Need ${priceCry.toLocaleString()} CRY` : `Mint for ${priceCry.toLocaleString()} CRY`}
               </button>
             )}
             {busy && <p><b>{busy}</b></p>}
@@ -851,6 +852,7 @@ function LiveNft({ data }) {
             )}
           </div>
         )}
+        <NftGallery />
       </div>
     </section>
   );
