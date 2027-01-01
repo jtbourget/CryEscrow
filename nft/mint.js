@@ -15,13 +15,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
-import { createGenericFile, dateTime, generateSigner, keypairIdentity, publicKey, some, sol, transactionBuilder } from "@metaplex-foundation/umi";
+import { createGenericFile, createNoopSigner, dateTime, generateSigner, keypairIdentity, publicKey, some, sol, transactionBuilder } from "@metaplex-foundation/umi";
 import { irysUploader } from "@metaplex-foundation/umi-uploader-irys";
 import { createCollection, mplCore, ruleSet, fetchCollection, updateCollection } from "@metaplex-foundation/mpl-core";
 import {
   mplCandyMachine, create, addConfigLines, mintV1, fetchCandyMachine, safeFetchCandyGuard,
   setCandyMachineAuthority, setCandyGuardAuthority,
 } from "@metaplex-foundation/mpl-core-candy-machine";
+import { toWeb3JsInstruction } from "@metaplex-foundation/umi-web3js-adapters";
+import { Connection, PublicKey, Transaction } from "@solana/web3.js";
+import bs58 from "bs58";
 import { findAssociatedTokenPda, createAssociatedToken, safeFetchToken, setComputeUnitLimit } from "@metaplex-foundation/mpl-toolbox";
 
 const ROOT = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
@@ -60,7 +63,7 @@ const save = () => {
   if (!state.candyMachine || arg("state")) return; // rehearsals with --state don't touch the web app
   const all = fs.existsSync(WEB) ? JSON.parse(fs.readFileSync(WEB, "utf8")) : {};
   const { collection, candyMachine, cryMint, treasury, price, limit, count } = state;
-  all[cluster] = { name: cfg.name, collection, candyMachine, cryMint, treasury, priceCry: Number(price), limitPerWallet: limit, supply: count };
+  all[cluster] = { ...all[cluster], name: cfg.name, collection, candyMachine, cryMint, treasury, priceCry: Number(price), limitPerWallet: limit, supply: count };
   fs.writeFileSync(WEB, JSON.stringify(all, null, 2) + "\n");
 };
 
@@ -295,9 +298,45 @@ async function status() {
   }, null, 2));
 }
 
-const commands = { deploy, mint, status };
+// ------------------------------------------------------------------ lend-tx (Squads)
+/**
+ * Squads transaction: the vault lends the Candy Machine and Candy Guard authorities to the deployer, so it can
+ * correct config lines or guards; `deploy` then hands them back. Simulated as the vault before printing, along
+ * with a config-line overwrite, so a rejection shows up now rather than after the time lock.
+ */
+async function lendTx() {
+  const vault = publicKey(arg("vault"));
+  const cm = await fetchCandyMachine(umi, publicKey(state.candyMachine));
+  const guard = await safeFetchCandyGuard(umi, cm.mintAuthority);
+  if (cm.authority !== vault || guard?.authority !== vault) die(`the vault doesn't hold both authorities (machine ${cm.authority}, guard ${guard?.authority})`);
+  const v = createNoopSigner(vault);
+  const ixs = [
+    ...setCandyMachineAuthority(umi, { candyMachine: cm.publicKey, authority: v, newAuthority: wallet.publicKey }).getInstructions(),
+    ...setCandyGuardAuthority(umi, { candyGuard: guard.publicKey, authority: v, newAuthority: wallet.publicKey }).getInstructions(),
+  ].map(toWeb3JsInstruction);
+  const conn = new Connection(RPC, "confirmed");
+  const { blockhash } = await conn.getLatestBlockhash("confirmed");
+  const vaultKey = new PublicKey(vault);
+  const simulate = async (list) => {
+    const t = new Transaction({ feePayer: vaultKey, recentBlockhash: blockhash }).add(...list);
+    const { value } = await conn.simulateTransaction(t);
+    if (value.err) die(`simulation failed: ${JSON.stringify(value.err)}\n${(value.logs || []).join("\n")}`);
+    return { t, units: value.unitsConsumed };
+  };
+  const { t, units } = await simulate(ixs);
+  console.log(`✓ simulated as the vault: Candy Machine and Candy Guard authority → ${wallet.publicKey} (${units} CU)`);
+  // Overwriting an existing config line must be allowed, or the loan is pointless.
+  const line = cm.items[0];
+  const overwrite = addConfigLines(umi, { candyMachine: cm.publicKey, authority: v, index: 0, configLines: [{ name: line.name.slice(`${cfg.name} #`.length), uri: line.uri.slice(state.prefixUri.length) }] }).getInstructions().map(toWeb3JsInstruction);
+  await simulate(overwrite);
+  console.log("✓ simulated a config-line overwrite at index 0 by the Candy Machine authority");
+  const ser = t.serialize({ requireAllSignatures: false, verifySignatures: false });
+  console.log(`\nImport into Squads (Developers → TX Builder → Import, base58), approve and execute:\n  base58: ${bs58.encode(ser)}`);
+}
+
+const commands = { deploy, mint, status, "lend-tx": lendTx };
 if (!commands[cmd]) {
-  console.error("usage: node mint.js deploy|mint|status --cluster devnet [--items N] [--price CRY] [--limit N]");
+  console.error("usage: node mint.js deploy|mint|status|lend-tx --cluster devnet [--items N] [--price CRY] [--limit N]");
   process.exit(1);
 }
 await commands[cmd]();
